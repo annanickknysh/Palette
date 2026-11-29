@@ -22,10 +22,10 @@ export const store = $state({
   route: "" as string,
 });
 
-export function parseRoute(): { name: string; id?: string } {
+export function parseRoute(): { name: string; id?: string; sub?: string } {
   const raw = (window.location.hash || "#/colors").replace(/^#\/?/, "");
-  const [name, id] = raw.split("/");
-  return { name: name || "colors", id };
+  const [name, id, sub] = raw.split("/");
+  return { name: name || "colors", id, sub };
 }
 
 export function go(path: string): void {
@@ -58,7 +58,10 @@ export async function reload(): Promise<void> {
 }
 
 export async function saveCard(card: StoredCard): Promise<void> {
-  await put("cards", card);
+  // $state-прокси нельзя записать в IndexedDB: structured clone его не берёт.
+  // Двойная страховка: snapshot + JSON-клон, чтобы вложенные объекты тоже стали простыми.
+  const plain = JSON.parse(JSON.stringify($state.snapshot(card))) as StoredCard;
+  await put("cards", plain);
   await reload();
 }
 

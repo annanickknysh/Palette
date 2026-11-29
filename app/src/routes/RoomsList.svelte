@@ -1,18 +1,23 @@
 <script lang="ts">
   import { addApartment, addRoom, go, roomsOf, store } from "../lib/state.svelte";
+  import { toast } from "../lib/toast.svelte";
 
   let newApartment = $state("");
   let newRoom = $state("");
+  let apartmentOpen = $state(false);
 
   async function createApartment(): Promise<void> {
     if (!newApartment.trim()) return;
     await addApartment(newApartment.trim());
+    toast("Квартира добавлена");
     newApartment = "";
+    apartmentOpen = false;
   }
 
   async function createRoom(): Promise<void> {
     if (!newRoom.trim()) return;
     await addRoom(store.currentApartmentId, newRoom.trim());
+    toast("Комната добавлена");
     newRoom = "";
   }
 
@@ -35,13 +40,22 @@
     </select>
   </div>
 
-  <div class="row" style="margin-bottom:20px">
-    <input bind:value={newApartment} placeholder="Новая квартира: Дача" />
-    <button class="ghost" style="flex:0 0 auto" onclick={createApartment}>Добавить</button>
-  </div>
+  <button class="link" style="margin-bottom:18px" onclick={() => (apartmentOpen = !apartmentOpen)}>
+    {apartmentOpen ? "Свернуть" : "Добавить квартиру — например «Дача»"}
+  </button>
+
+  {#if apartmentOpen}
+    <div class="row" style="margin-bottom:20px">
+      <input bind:value={newApartment} placeholder="Название квартиры" autocomplete="off" />
+      <button class="ghost" style="flex:0 0 auto" onclick={createApartment}>Добавить</button>
+    </div>
+  {/if}
 
   {#if rooms.length === 0}
-    <div class="empty">Комнат пока нет. Добавьте первую — например «Гостиная».</div>
+    <div class="empty">
+      Комнат пока нет. Добавьте первую — например «Гостиная».<br />
+      Цвета можно хранить и без комнаты, но с комнатами удобнее проверять сочетания.
+    </div>
   {/if}
 
   {#each rooms as room (room.id)}
@@ -55,8 +69,11 @@
     </button>
   {/each}
 
-  <div class="row" style="margin-top:16px">
-    <input bind:value={newRoom} placeholder="Новая комната: Спальня" />
-    <button class="ghost" style="flex:0 0 auto" onclick={createRoom}>Добавить</button>
+  <div class="card" style="margin-top:16px">
+    <div class="card-title">Новая комната</div>
+    <div class="row">
+      <input bind:value={newRoom} placeholder="Спальня" autocomplete="off" />
+      <button class="ghost" style="flex:0 0 auto" onclick={createRoom}>Добавить</button>
+    </div>
   </div>
 </div>

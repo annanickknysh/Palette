@@ -1,140 +1,228 @@
 <script lang="ts">
-  import { hexToLab, rankCards } from "@palette/core";
-  import { cardById, go, store } from "../lib/state.svelte";
+  import { labToLinearRgb } from "@palette/core";
+  import { cardById, go, reload, saveCard } from "../lib/state.svelte";
+  import { toast } from "../lib/toast.svelte";
 
   let { cardId }: { cardId?: string } = $props();
 
-  let image = $state<string | null>(null);
-  let sampled = $state<string | null>(null);
-  let sampledLab = $state<{ L: number; a: number; b: number } | null>(null);
-  let candidates = $state<Array<{ id: string; title: string; hex: string; deltaE: number }>>([]);
-  let canvas: HTMLCanvasElement | undefined = $state();
-
   const card = $derived(cardId ? cardById(cardId) : undefined);
 
-  function onFile(event: Event): void {
-    const file = (event.currentTarget as HTMLInputElement).files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      image = String(reader.result);
-      requestAnimationFrame(() => drawImage());
-    };
-    reader.readAsDataURL(file);
+  let original = $state<string | null>(null);
+  let corrected = $state<string | null>(null);
+  let point = $state<{ x: number; y: number } | null>(null);
+  let sampledHex = $state<string | null>(null);
+  let warning = $state<string | null>(null);
+  let busy = $state(false);
+
+  let sourceCanvas: HTMLCanvasElement | undefined = $state();
+  let resultCanvas: HTMLCanvasElement | undefined = $state();
+
+  function srgbToLinear(v: number): number {
+    const c = v / 255;
+    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
   }
 
-  function drawImage(): void {
-    if (!image || !canvas) return;
-    const ctx = canvas.getContext("2d");
+  function linearToSrgb(v: number): number {
+    const c = Math.max(0, Math.min(1, v));
+    const out = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
+    return Math.round(out * 255);
+  }
+
+  function drawSource(dataUrl: string): void {
+    if (!sourceCanvas) return;
+    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
     const img = new Image();
     img.onload = () => {
-      const scale = Math.min(1, 720 / img.width);
-      canvas!.width = Math.round(img.width * scale);
-      canvas!.height = Math.round(img.height * scale);
-      ctx.drawImage(img, 0, 0, canvas!.width, canvas!.height);
+      const scale = Math.min(1, 900 / img.width);
+      sourceCanvas!.width = Math.round(img.width * scale);
+      sourceCanvas!.height = Math.round(img.height * scale);
+      ctx.drawImage(img, 0, 0, sourceCanvas!.width, sourceCanvas!.height);
     };
-    img.src = image;
+    img.src = dataUrl;
   }
 
-  function sample(event: MouseEvent | TouchEvent): void {
-    if (!canvas) return;
-    const rect = canvas.getBoundingClientRect();
-    const point = "touches" in event ? event.touches[0] : event;
-    if (!point) return;
-    const x = Math.round(((point.clientX - rect.left) / rect.width) * canvas.width);
-    const y = Math.round(((point.clientY - rect.top) / rect.height) * canvas.height);
-    const ctx = canvas.getContext("2d");
+  $effect(() => {
+    if (card?.photo && card.photo !== original) {
+      original = card.photo;
+      corrected = null;
+      point = null;
+      sampledHex = null;
+      warning = null;
+      requestAnimationFrame(() => drawSource(card.photo!));
+    }
+  });
+
+  function tap(event: MouseEvent): void {
+    if (!sourceCanvas || !card) return;
+    const rect = sourceCanvas.getBoundingClientRect();
+    const x = Math.round(((event.clientX - rect.left) / rect.width) * sourceCanvas.width);
+    const y = Math.round(((event.clientY - rect.top) / rect.height) * sourceCanvas.height);
+    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) return;
-    const size = 7;
+
+    const size = 8;
     const data = ctx.getImageData(
       Math.max(0, x - size),
       Math.max(0, y - size),
       size * 2 + 1,
       size * 2 + 1,
     ).data;
+
     let r = 0, g = 0, b = 0, n = 0;
     for (let i = 0; i < data.length; i += 4) {
       r += data[i]!; g += data[i + 1]!; b += data[i + 2]!; n += 1;
     }
-    const rgb = { r: Math.round(r / n), g: Math.round(g / n), b: Math.round(b / n) };
-    const hex = `#${[rgb.r, rgb.g, rgb.b].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-    sampled = hex;
-    const lab = hexToLab(hex);
-    sampledLab = lab;
-    candidates = rankCards(
-      lab,
-      store.cards.map((c) => ({ id: c.id, title: c.title, hex: c.hex, lab: c.lab })),
-      3,
-      15,
-    );
+    r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
+
+    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
+    warning =
+      luminance > 0.93
+        ? "Похоже на пересвет — выберите место без блика."
+        : luminance < 0.05
+          ? "Слишком тёмная точка — тени исправляются плохо."
+          : null;
+
+    point = { x: x / sourceCanvas.width, y: y / sourceCanvas.height };
+    sampledHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
+    corrected = null;
+  }
+
+  function correct(): void {
+    if (!sourceCanvas || !card) return;
+    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    const target = labToLinearRgb(card.lab);
+
+    const image = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+    const data = image.data;
+
+    // Средний цвет выбранной области в линейном свете
+    const cx = Math.round((point?.x ?? 0.5) * sourceCanvas.width);
+    const cy = Math.round((point?.y ?? 0.5) * sourceCanvas.height);
+    const size = 8;
+    const sx = Math.max(0, cx - size);
+    const sy = Math.max(0, cy - size);
+    const sw = Math.min(size * 2 + 1, sourceCanvas.width - sx);
+    const sh = Math.min(size * 2 + 1, sourceCanvas.height - sy);
+    const region = ctx.getImageData(sx, sy, sw, sh).data;
+
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let i = 0; i < region.length; i += 4) {
+      r += srgbToLinear(region[i]!);
+      g += srgbToLinear(region[i + 1]!);
+      b += srgbToLinear(region[i + 2]!);
+      n += 1;
+    }
+    r /= n; g /= n; b /= n;
+
+    const clamp = (value: number): number => Math.max(0.55, Math.min(1.8, value));
+    const gain = {
+      r: clamp(target.r / Math.max(r, 0.002)),
+      g: clamp(target.g / Math.max(g, 0.002)),
+      b: clamp(target.b / Math.max(b, 0.002)),
+    };
+
+    for (let i = 0; i < data.length; i += 4) {
+      data[i] = linearToSrgb(srgbToLinear(data[i]!) * gain.r);
+      data[i + 1] = linearToSrgb(srgbToLinear(data[i + 1]!) * gain.g);
+      data[i + 2] = linearToSrgb(srgbToLinear(data[i + 2]!) * gain.b);
+    }
+
+    if (!resultCanvas) return;
+    resultCanvas.width = sourceCanvas.width;
+    resultCanvas.height = sourceCanvas.height;
+    const out = resultCanvas.getContext("2d");
+    if (!out) return;
+    out.putImageData(image, 0, 0);
+    corrected = resultCanvas.toDataURL("image/jpeg", 0.88);
+    busy = false;
+  }
+
+  async function save(): Promise<void> {
+    if (!card || !corrected) return;
+    await saveCard({
+      ...card,
+      photoOriginal: card.photoOriginal ?? card.photo,
+      photo: corrected,
+      updatedAt: new Date().toISOString(),
+    });
+    await reload();
+    toast("Фото выровнено и сохранено");
+    go(`card/${card.id}`);
   }
 </script>
 
 <div class="screen">
   <div class="topbar">
-    <button class="back" aria-label="Назад" onclick={() => (cardId ? go(`card/${cardId}`) : go("colors"))}>←</button>
-    <h1>Пипетка</h1>
+    <button class="back" aria-label="Назад" onclick={() => (card ? go(`card/${card.id}`) : go("colors"))}>←</button>
+    <h1>Выровнять фото</h1>
   </div>
 
-  {#if card}
+  {#if !card}
+    <p class="empty">Откройте пипетку из карточки цвета.</p>
+  {:else if !card.photo}
+    <div class="notice">
+      У карточки нет фото. Добавьте снимок в карточке — и вернитесь сюда.
+    </div>
+    <button class="ghost" style="width:100%" onclick={() => go(`card/${card.id}/edit`)}>
+      Перейти к карточке
+    </button>
+  {:else}
     <div class="card">
-      <div class="muted">Этот цвет:</div>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:6px">
-        <div class="swatch" style={`background:${card.hex};width:36px;height:36px`}></div>
+      <div style="display:flex;align-items:center;gap:10px">
+        <span class="dot" style={`background:${card.hex};width:32px;height:32px`}></span>
         <div>
           <div style="font-weight:600">{card.title}</div>
-          <div class="muted">{card.hex}</div>
+          <div class="muted">Цель: {card.hex} · L {card.lab.L.toFixed(1)} · a {card.lab.a.toFixed(1)} · b {card.lab.b.toFixed(1)}</div>
         </div>
       </div>
     </div>
-  {/if}
 
-  <div class="field">
-    <label for="file">Фото</label>
-    <input id="file" type="file" accept="image/*" onchange={onFile} />
-  </div>
+    <p class="muted" style="margin-bottom:10px">
+      Тапните по месту, где на фото лежит измеренная поверхность — например,
+      по самой ткани, а не по блику.
+    </p>
 
-  {#if image}
     <div class="canvas-wrap">
-      <canvas bind:this={canvas} style="width:100%;border-radius:16px;display:block" onclick={sample}></canvas>
+      <canvas bind:this={sourceCanvas} style="width:100%;border-radius:16px;display:block" onclick={tap}></canvas>
+      {#if point}
+        <span
+          class="sample-mark"
+          style={`left:${point.x * 100}%;top:${point.y * 100}%`}
+        ></span>
+      {/if}
     </div>
-    <p class="muted">Тапните по фото — возьму средний цвет в точке.</p>
-  {/if}
 
-  {#if sampled}
-    <div class="card">
-      <div style="display:flex;align-items:center;gap:12px">
-        <div class="swatch" style={`background:${sampled}`}></div>
-        <div>
-          <div style="font-weight:600">{sampled}</div>
-          <div class="muted">
-            {sampledLab ? `L ${sampledLab.L.toFixed(1)} · a ${sampledLab.a.toFixed(1)} · b ${sampledLab.b.toFixed(1)}` : ""}
-          </div>
-        </div>
+    {#if sampledHex}
+      <div class="match-row" style="margin-top:10px">
+        <span class="dot" style={`background:${sampledHex};width:28px;height:28px`}></span>
+        <span>Точка: {sampledHex}</span>
       </div>
-    </div>
-  {/if}
+    {/if}
 
-  {#if candidates.length}
-    <div class="card">
-      <h2 style="margin-bottom:8px">Похоже на ваши карточки</h2>
-      {#each candidates as candidate (candidate.id)}
-        <button
-          class="ghost"
-          style="display:flex;align-items:center;gap:10px;width:100%;margin-bottom:8px;text-align:left"
-          onclick={() => go(`card/${candidate.id}`)}
-        >
-          <span class="swatch" style={`background:${candidate.hex};width:28px;height:28px`}></span>
-          <span style="flex:1">{candidate.title}</span>
-          <span class="muted">ΔE {candidate.deltaE.toFixed(1)}</span>
-        </button>
-      {/each}
-      <p class="muted">
-        Цвет на фото зависит от света и камеры. Приложение предлагает, решение — за вами.
-      </p>
-    </div>
-  {:else if sampled}
-    <p class="muted">Похожих карточек не нашлось.</p>
+    {#if warning}<p class="callout warn">{warning}</p>{/if}
+
+    <button class="primary" style="margin-top:14px" disabled={!point || busy} onclick={() => { busy = true; correct(); }}>
+      {busy ? "Считаю…" : "Выровнять"}
+    </button>
+
+    {#if corrected}
+      <div class="card" style="margin-top:16px">
+        <div class="card-title">После выравнивания</div>
+        <img class="photo" src={corrected} alt="Выровненное фото" />
+        <p class="muted" style="margin-top:8px">
+          Точно совпадает только область под точкой. Остальное — правдоподобнее,
+          но не измерено.
+        </p>
+      </div>
+
+      <div class="row">
+        <button class="ghost" onclick={save}>Сохранить в карточку</button>
+        <button class="ghost" onclick={() => { corrected = null; point = null; sampledHex = null; }}>Сбросить</button>
+      </div>
+    {/if}
+
+    <canvas bind:this={resultCanvas} style="display:none"></canvas>
   {/if}
 </div>

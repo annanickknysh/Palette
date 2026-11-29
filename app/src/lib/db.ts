@@ -32,7 +32,8 @@ export interface StoredCard {
   observer: 2 | 10 | "unknown";
   device?: string;
   note?: string;
-  photo?: string; // dataURL
+  photo?: string; // dataURL, текущая (возможно выровненная)
+  photoOriginal?: string; // исходный снимок до выравнивания
   favorite?: boolean;
   createdAt: string;
   updatedAt: string;

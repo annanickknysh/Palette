@@ -67,9 +67,15 @@
 
   {#if list.length === 0}
     <div class="empty">
-      Пока пусто. Нажми «＋», чтобы записать первый замер.
+      {#if q || roomFilter || typeFilter}
+        Ничего не нашлось. Попробуйте изменить фильтры.
+      {:else}
+        Пока пусто. Запишите первый замер — три числа с прибора.<br /><br />
+        <button class="primary" style="max-width:260px" onclick={() => go("new")}>Новый замер</button>
+      {/if}
     </div>
   {:else}
+    <p class="muted" style="margin:0 0 10px">{list.length} {list.length === 1 ? "цвет" : "цветов"}</p>
     {#each list as card (card.id)}
       <button
         class="card"
