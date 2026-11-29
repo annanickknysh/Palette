@@ -12,7 +12,7 @@
   import NumberInput from "../components/NumberInput.svelte";
   import Modal from "../components/Modal.svelte";
   import { clearAll, put, putAll, replaceAll, uid, type PaletteRow } from "../lib/db";
-  import { markBackedUp, markChanged, readAll, reload, store } from "../lib/state.svelte";
+  import { go, markBackedUp, markChanged, readAll, reload, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
   import { SYSTEM_LABEL, formatDate, plural } from "../lib/format";
 
@@ -179,6 +179,12 @@
 <div class="screen">
   <div class="topbar">
     <h1>Данные</h1>
+  </div>
+
+  <div class="card">
+    <h2>Замеры с прибора</h2>
+    <p class="muted">Файл .csv из приложения колориметра.</p>
+    <button class="btn block" onclick={() => go("import")}>Загрузить замеры</button>
   </div>
 
   <div class="card">

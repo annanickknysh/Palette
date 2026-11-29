@@ -36,7 +36,7 @@ npm run build && npm run preview  # прод-сборка
 
 ```bash
 npm install
-npm test          # 35 тестов, включая эталонные пары Sharma
+npm test          # 39 тестов, включая эталонные пары Sharma
 npm run typecheck
 npm run build
 ```

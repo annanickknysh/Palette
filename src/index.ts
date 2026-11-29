@@ -8,3 +8,4 @@ export * from "./data/zip.js";
 export * from "./data/csv.js";
 export * from "./data/backup.js";
 export * from "./data/photos.js";
+export * from "./data/device.js";

@@ -25,7 +25,7 @@ const SYSTEMS: Record<string, PaletteSystem> = {
 };
 
 /** Делит строку с учётом кавычек: "a;b";c → ['a;b', 'c']. */
-function split(line: string, delimiter: string): string[] {
+export function splitCsvLine(line: string, delimiter: string): string[] {
   const cells: string[] = [];
   let cell = "";
   let quoted = false;
@@ -70,7 +70,7 @@ export function parsePaletteCsv(
   lines.forEach((source, index) => {
     const line = index + 1;
     if (!source.trim()) return;
-    const [rawSystem = "", code = "", name, rawL, rawA, rawB, edition] = split(source, delimiter);
+    const [rawSystem = "", code = "", name, rawL, rawA, rawB, edition] = splitCsvLine(source, delimiter);
     if (["system", "система"].includes(rawSystem.toLowerCase())) return;
 
     const fail = (reason: string): void => void report.errors.push({ line, reason });

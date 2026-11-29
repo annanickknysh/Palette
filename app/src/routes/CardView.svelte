@@ -135,7 +135,7 @@
       <p class="small">
         Замер: {card.illuminant === "unknown" ? "освещение неизвестно" : card.illuminant},
         {card.observer === "unknown" ? "наблюдатель неизвестен" : `${card.observer}°`},
-        {card.device || "прибор неизвестен"}, {formatDate(card.createdAt)}.
+        {card.device || "прибор неизвестен"}, {card.source === "device-import" ? "загружен из файла " : ""}{formatDate(card.createdAt)}.
         HEX, LCh и LRV посчитаны как для D65/2°.
       </p>
       {#if !inGamut(card.lab)}

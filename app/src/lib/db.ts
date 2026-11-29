@@ -2,7 +2,7 @@
  * Простое хранилище на IndexedDB: квартиры, комнаты, карточки, палитры, настройки.
  * Без внешних зависимостей — чтобы приложение оставалось лёгким.
  */
-import type { Finish, ItemType, Lab, Material, PaletteSystem, Role } from "@palette/core";
+import type { Finish, ItemType, Lab, Material, PaletteSystem, Role, Spectrum } from "@palette/core";
 
 export interface Apartment {
   id: string;
@@ -31,6 +31,8 @@ export interface StoredCard {
   illuminant: "D65" | "D50" | "unknown";
   observer: 2 | 10 | "unknown";
   device?: string;
+  source?: "manual" | "device-import";
+  spectrum?: Spectrum;
   note?: string;
   photo?: string; // dataURL, текущая (возможно выровненная)
   photoOriginal?: string; // исходный снимок до выравнивания

@@ -58,7 +58,7 @@ export interface PaletteColor {
 
 export type ItemType = "walls" | "floor" | "ceiling" | "furniture" | "textile" | "decor";
 export type Finish = "matte" | "semi-matte" | "glossy";
-export type Material = "paint" | "wood" | "fabric" | "ceramic";
+export type Material = "paint" | "wood" | "fabric" | "ceramic" | "other";
 
 /** Карточка цвета: два разных поля — название цвета и что измерено. */
 export interface ColorCard {
