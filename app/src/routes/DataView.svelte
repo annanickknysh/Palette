@@ -335,9 +335,10 @@
 
   <button class="danger" onclick={() => (resetOpen = true)}>Удалить все данные</button>
 
-  <p class="muted" style="margin-top:24px">
-    Приложение работает офлайн. Все данные хранятся на устройстве.
-  </p>
+  <div class="version">
+    Версия {__APP_VERSION__} · сборка {__APP_BUILD__}
+    <br />{__APP_BUILD_DATE__} · работает офлайн, данные на устройстве
+  </div>
 </div>
 
 <Modal
