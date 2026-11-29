@@ -3,7 +3,10 @@
    * «Примерить»: новый цвет (замер или сохранённая карточка) в комнате.
    * Пока не нажали «Сохранить» или «Заменить», ничего не записывается.
    */
-  import { PAIR_LABEL, guessRole, labToHex, lrvFromLab, tryOn, type ItemType, type Material, type Role } from "@palette/core";
+  import {
+    PAIR_LABEL, findNearest, guessRole, labToHex, lrvFromLab, suggestColors, tryOn,
+    type ItemType, type Material, type Role, type Suggestion,
+  } from "@palette/core";
   import CardPicker from "../components/CardPicker.svelte";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
@@ -12,7 +15,7 @@
   import { uid, type StoredCard } from "../lib/db";
   import { addRoomItems, cardById, cardsOf, deleteRoomItem, go, roomsOf, saveCard, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
-  import { ROLE_LABEL, ROLE_SHARE } from "../lib/format";
+  import { ROLE_LABEL, ROLE_SHARE, signed } from "../lib/format";
 
   let { cardId, fromRoom }: { cardId?: string; fromRoom?: string } = $props();
 
@@ -86,6 +89,53 @@
   const mainPairs = $derived(result ? result.pairs.filter((p) => p.kind === result.kind) : []);
   const mainRoles = $derived([...new Set(mainPairs.map((p) => ROLE_LABEL[p.role].toLowerCase()))].join("; "));
 
+  const isProblem = (kind: string): boolean => kind === "clash" || kind === "merge";
+  const hasProblem = $derived(result?.pairs.some((p) => isProblem(p.kind)) ?? false);
+
+  /** Окно с заменами; считаем только когда оно открыто. */
+  let advising = $state(false);
+  const suggestions = $derived(
+    advising && lab ? suggestColors(lab, remaining.map((item) => ({ id: item.id, role: item.role, lab: item.card.lab }))) : [],
+  );
+  /** С какими цветами комнаты сейчас конфликт: рядом с ними показываем замену. */
+  const rivals = $derived(
+    (result?.pairs ?? [])
+      .filter((p) => isProblem(p.kind))
+      .flatMap((p) => remaining.filter((item) => item.id === p.id).map((item) => item.card.hex)),
+  );
+
+  /** Подобранный цвет — расчёт, а не замер: помним это и откуда пришли. */
+  let picked = $state("");
+  let original = $state<{ chosenId: string; L: string; a: string; b: string } | null>(null);
+  const suggested = $derived(!chosenId && picked !== "" && picked === `${L}|${a}|${b}`);
+
+  const codes = (option: Suggestion): string =>
+    (["AnnaN", "AnnaT", "AnnaD"] as const)
+      .flatMap((system) => {
+        const best = findNearest(option.lab, store.palette, { system, limit: 1 })[0];
+        return best ? [`${system} ${best.color.code} (ΔE ${best.deltaE.toFixed(1)})`] : [];
+      })
+      .join(" · ");
+
+  function use(option: Suggestion): void {
+    original ??= { chosenId, L, a, b };
+    chosenId = "";
+    title = "";
+    L = String(option.lab.L);
+    a = String(option.lab.a);
+    b = String(option.lab.b);
+    picked = `${L}|${a}|${b}`;
+    advising = false;
+    window.scrollTo(0, 0);
+  }
+
+  function restore(): void {
+    if (original) ({ chosenId, L, a, b } = original);
+    original = null;
+    picked = "";
+    window.scrollTo(0, 0);
+  }
+
   function pickRole(next: Role): void {
     role = next;
     replace = REPLACED_BY_DEFAULT.includes(next);
@@ -96,12 +146,15 @@
     const card = cardById(ids[0] ?? "");
     if (!card) return;
     chosenId = card.id;
+    original = null;
     pickRole(guessRole(card.title, card.itemType));
   }
 
   function again(): void {
     shown = false;
     chosenId = "";
+    original = null;
+    picked = "";
     L = a = b = title = "";
     window.scrollTo(0, 0);
   }
@@ -130,8 +183,8 @@
       id: uid(),
       apartmentId,
       roomId: target,
-      title: title.trim() || `${ROLE_LABEL[role]} (примерка)`,
-      measuredWhat: "",
+      title: title.trim() || `${ROLE_LABEL[role]} (${suggested ? "подобранный" : "примерка"})`,
+      measuredWhat: suggested ? "подобран приложением, не измерен" : "",
       itemType,
       material: MATERIAL[itemType],
       finish: "matte",
@@ -139,8 +192,8 @@
       hex: labToHex(manual),
       lrv: lrvFromLab(manual),
       illuminant: "D65",
-      observer: 10,
-      device: "ColorMeter Pro",
+      observer: suggested ? "unknown" : 10,
+      device: suggested ? undefined : "ColorMeter Pro",
       createdAt: now,
       updatedAt: now,
     };
@@ -261,6 +314,13 @@
       </div>
     </div>
 
+    {#if suggested}
+      <div class="note">
+        Этот цвет подобран приложением, а не измерен: {hex}, Lab {L} / {signed(Number(a))} / {signed(Number(b))}.
+        <button class="btn quiet" onclick={restore}>Вернуть мой цвет</button>
+      </div>
+    {/if}
+
     {#if result}
       <div class="card verdict">
         <h2 class={`kind-${result.kind}`}>{PAIR_LABEL[result.kind]}</h2>
@@ -269,20 +329,29 @@
         {:else}
           <p>Ничего не спорит и не сливается.</p>
         {/if}
+        {#if hasProblem}
+          <button class="btn block" onclick={() => (advising = true)}>Подобрать замену</button>
+        {/if}
       </div>
 
       <div class="card">
         {#each result.pairs as pair (pair.id)}
           {@const other = remaining.find((item) => item.id === pair.id)}
-          <div class="pair">
+          <svelte:element
+            this={isProblem(pair.kind) ? "button" : "div"}
+            class="pair"
+            role={isProblem(pair.kind) ? "button" : undefined}
+            onclick={isProblem(pair.kind) ? () => (advising = true) : undefined}
+          >
             <span class="duo" aria-hidden="true">
               <i style={`background:${hex}`}></i><i style={`background:${other?.card.hex ?? "#ccc"}`}></i>
             </span>
             <span>
               <strong class={`kind-${pair.kind}`}>{PAIR_LABEL[pair.kind]}</strong> · {ROLE_LABEL[pair.role].toLowerCase()}<br />
               <span class="small">{pair.reason}{other ? ` — ${other.card.title}` : ""}</span>
+              {#if isProblem(pair.kind)}<span class="more">Чем заменить</span>{/if}
             </span>
-          </div>
+          </svelte:element>
         {/each}
         <p class="small">Подсказки по простым правилам. Фактуру, рисунок и освещение они не учитывают.</p>
       </div>
@@ -293,7 +362,7 @@
     {#if !chosen}
       <div class="field">
         <label for="try-title">Название, если будете сохранять</label>
-        <input id="try-title" bind:value={title} placeholder={`${ROLE_LABEL[role]} (примерка)`} autocomplete="off" />
+        <input id="try-title" bind:value={title} placeholder={`${ROLE_LABEL[role]} (${suggested ? "подобранный" : "примерка"})`} autocomplete="off" />
       </div>
     {/if}
 
@@ -312,6 +381,42 @@
     </div>
   {/if}
 </div>
+
+{#if advising && shown}
+  <div class="overlay" role="presentation" onclick={() => (advising = false)}>
+    <div
+      class="sheet"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Чем заменить"
+      tabindex="-1"
+      onclick={(event) => event.stopPropagation()}
+      onkeydown={(event) => event.key === "Escape" && (advising = false)}
+    >
+      <h2>Чем заменить: {ROLE_LABEL[role].toLowerCase()}</h2>
+      <p class="small">Слева вариант, справа то, с чем сейчас конфликт.</p>
+      {#each suggestions as option, index (index)}
+        {@const palette = codes(option)}
+        <div class="option">
+          <span class="duo" aria-hidden="true">
+            <i style={`background:${labToHex(option.lab)}`}></i>
+            {#each rivals as rival, i (i)}<i style={`background:${rival}`}></i>{/each}
+          </span>
+          <p><strong>{option.change.charAt(0).toUpperCase() + option.change.slice(1)}</strong></p>
+          <p class="small break">
+            {labToHex(option.lab)} · Lab {option.lab.L} / {signed(option.lab.a)} / {signed(option.lab.b)}
+            {#if palette}<br />{palette}{/if}
+            {#if option.problems}<br />Убирает не все конфликты.{/if}
+          </p>
+          <button class="btn" onclick={() => use(option)}>Примерить этот</button>
+        </div>
+      {:else}
+        <p class="muted">Близкой замены по этим правилам не нашлось. Попробуйте другой предмет или цвет.</p>
+      {/each}
+      <button class="btn quiet" onclick={() => (advising = false)}>Закрыть</button>
+    </div>
+  </div>
+{/if}
 
 {#if picking}
   <CardPicker

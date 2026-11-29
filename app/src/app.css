@@ -280,7 +280,12 @@ input[type="range"] { touch-action: pan-y; }
 .compare .scheme svg { border-radius: var(--radius-s); }
 .verdict { gap: 6px; }
 .verdict h2 { font-size: 20px; }
-.kind-clash, .kind-merge { color: var(--warn); }
+.kind-clash, .kind-merge { color: var(--risk); }
+button.pair { width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.pair .more { display: block; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.option { display: flex; flex-direction: column; gap: 8px; padding-top: 16px; border-top: 1px solid var(--line); }
+.option .duo { height: 64px; }
+.option .duo i:first-child { flex: 2; }
 .kind-tone { color: var(--ok); }
 .pair { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
 .pair > span { min-width: 0; overflow-wrap: anywhere; }
