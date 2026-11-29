@@ -39,7 +39,7 @@
     {:else if route.name === "new"}
       <NewMeasurement fromId={route.id} />
     {:else if route.name === "pipette"}
-      <Pipette cardId={route.id} />
+      <Pipette cardId={route.id} photoIndex={route.sub} />
     {:else if route.name === "rooms"}
       <RoomsList />
     {:else if route.name === "room" && route.id}

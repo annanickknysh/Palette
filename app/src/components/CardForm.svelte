@@ -1,8 +1,19 @@
 <script lang="ts">
-  import { findNearest, inGamut, labToHex, labToLch, lrvFromLab } from "@palette/core";
+  import {
+    findNearest,
+    getPhotos,
+    inGamut,
+    labToHex,
+    labToLch,
+    lrvFromLab,
+    makeCover,
+    withPhotos,
+    type Photo,
+  } from "@palette/core";
+  import Icon from "./Icon.svelte";
   import type { Finish, ItemType, Material } from "@palette/core";
   import NumberInput from "./NumberInput.svelte";
-  import { addRoom, go, roomsOf, saveCard, store } from "../lib/state.svelte";
+  import { addRoom, go, roomItemsElsewhere, roomsOf, saveCard, store } from "../lib/state.svelte";
   import { uid, type StoredCard } from "../lib/db";
   import { toast } from "../lib/toast.svelte";
   import { FINISH_LABEL, ITEM_LABEL, MATERIAL_LABEL, SYSTEM_LABEL } from "../lib/format";
@@ -18,7 +29,7 @@
   let { card, from }: Props = $props();
 
   const base = card ?? from;
-  const apartmentId = base?.apartmentId ?? store.currentApartmentId;
+  let apartmentId = $state(base?.apartmentId ?? store.currentApartmentId);
 
   let L = $state(card ? String(card.lab.L) : "");
   let a = $state(card ? String(card.lab.a) : "");
@@ -30,8 +41,8 @@
   let finish = $state<Finish>(base?.finish ?? "matte");
   let roomId = $state(base?.roomId ?? "");
   let newRoom = $state("");
-  let photo = $state<string | undefined>(card?.photo);
-  let photoOriginal = $state<string | undefined>(card?.photoOriginal);
+  // raw: список заменяется целиком, реактивная обёртка не нужна.
+  let photos = $state.raw<Photo[]>(card ? getPhotos(card) : []);
   let illuminant = $state(base?.illuminant ?? "D65");
   let observer = $state<2 | 10 | "unknown">(base?.observer ?? 10);
   let device = $state(base ? (base.device ?? "") : "ColorMeter Pro");
@@ -39,6 +50,7 @@
 
   const NEW_ROOM = "__new__";
   const rooms = $derived(roomsOf(apartmentId));
+  const leaves = $derived(card ? roomItemsElsewhere(card.id, apartmentId).length : 0);
 
   const num = (value: string): number => (value.trim() === "" ? NaN : Number(value.replace(",", ".")));
   const lab = $derived({ L: num(L), a: num(a), b: num(b) });
@@ -65,20 +77,16 @@
 
   async function onPhoto(event: Event): Promise<void> {
     const input = event.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = Array.from(input.files ?? []);
     input.value = "";
-    if (!file) return;
     try {
-      photo = await readPhoto(file);
-      photoOriginal = undefined;
+      for (const file of files) {
+        const src = await readPhoto(file);
+        photos = [...photos, { src }];
+      }
     } catch (error) {
       toast((error as Error).message, "warn");
     }
-  }
-
-  function removePhoto(): void {
-    photo = undefined;
-    photoOriginal = undefined;
   }
 
   async function save(): Promise<void> {
@@ -90,7 +98,7 @@
         targetRoom = (await addRoom(apartmentId, newRoom.trim())).id;
       }
       const now = new Date().toISOString();
-      const next: StoredCard = {
+      const draft: StoredCard = {
         id: card?.id ?? uid(),
         apartmentId,
         roomId: targetRoom || undefined,
@@ -106,13 +114,13 @@
         observer,
         device: device.trim() || undefined,
         note: card?.note,
-        photo,
-        photoOriginal,
         favorite: card?.favorite,
         createdAt: card?.createdAt ?? now,
         updatedAt: now,
       };
+      const next = withPhotos(draft, photos);
       await saveCard(next);
+      store.currentApartmentId = apartmentId;
       toast(card ? "Изменения сохранены" : "Карточка создана");
       go(`card/${next.id}`);
     } catch (error) {
@@ -160,6 +168,20 @@
   <input id="what" bind:value={measuredWhat} placeholder="Стена в гостиной, у окна" autocomplete="off" />
 </div>
 
+{#if store.apartments.length > 1}
+  <div class="field">
+    <label for="apartment">Квартира</label>
+    <select id="apartment" bind:value={apartmentId} onchange={() => (roomId = "")}>
+      {#each store.apartments as apartment (apartment.id)}
+        <option value={apartment.id}>{apartment.name}</option>
+      {/each}
+    </select>
+  </div>
+  {#if leaves}
+    <p class="note warn">Из комнат прежней квартиры этот цвет уберётся.</p>
+  {/if}
+{/if}
+
 <div class="field">
   <label for="room">Комната</label>
   <select id="room" bind:value={roomId}>
@@ -180,17 +202,34 @@
 
 <div class="field">
   <span class="label">Фото</span>
-  {#if photo}
-    <img class="photo" src={photo} alt="Фото замера" />
+  {#if photos.length}
+    <div class="thumbs">
+      {#each photos as item, index (index)}
+        <figure>
+          <div class="frame">
+            <img src={item.src} alt={`Фото ${index + 1}`} />
+            <button class="remove" type="button" aria-label={`Убрать фото ${index + 1}`} onclick={() => (photos = photos.filter((_, i) => i !== index))}>
+              <Icon name="close" size={16} />
+            </button>
+          </div>
+          {#if index === 0}
+            <figcaption>На карточке</figcaption>
+          {:else}
+            <button class="cover" type="button" onclick={() => (photos = makeCover(photos, index))}>На карточку</button>
+          {/if}
+        </figure>
+      {/each}
+    </div>
   {/if}
-  <div class={photo ? "cols2" : "stack"}>
-    <label class="btn block file-btn">
-      {photo ? "Заменить" : "Снять или выбрать фото"}
-      <input type="file" accept="image/*" onchange={onPhoto} />
+  <div class="cols2">
+    <label class="btn file-btn">
+      <Icon name="camera" />Снять
+      <input type="file" accept="image/*" capture="environment" onchange={onPhoto} />
     </label>
-    {#if photo}
-      <button class="btn" type="button" onclick={removePhoto}>Убрать</button>
-    {/if}
+    <label class="btn file-btn">
+      <Icon name="image" />Из галереи
+      <input type="file" accept="image/*" multiple onchange={onPhoto} />
+    </label>
   </div>
 </div>
 

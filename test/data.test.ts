@@ -7,6 +7,7 @@ import { labToRgb, rgbToLab, temperatureOf } from "../src/color/lab.js";
 import { deltaE2000 } from "../src/color/deltaE.js";
 import { createZip, crc32, readZip } from "../src/data/zip.js";
 import { parsePaletteCsv } from "../src/data/csv.js";
+import { getPhotos, makeCover, withPhotos } from "../src/data/photos.js";
 import { buildBackup, mergeBackup, needsBackup, parseBackup, type BackupData } from "../src/data/backup.js";
 
 /** Фото 40×40: «стена» с шумом и сильным жёлтым оттенком. */
@@ -166,4 +167,32 @@ test("напоминание о копии", () => {
   assert.equal(needsBackup({ changes: 1, since: "2026-11-27", now }), false);
   assert.equal(needsBackup({ changes: 1, since: "2026-11-20", now }), true);
   assert.equal(needsBackup({ changes: 21, since: "2026-11-29", now }), true);
+});
+
+test("фото: старая карточка читается, порядок и оригиналы сохраняются", () => {
+  const old = { photo: "A", photoOriginal: "A0" };
+  assert.deepEqual(getPhotos(old), [{ src: "A", original: "A0" }]);
+  const three = withPhotos(old, [...getPhotos(old), { src: "B" }, { src: "C", original: "C0" }]);
+  assert.equal(three.photo, "A");
+  assert.deepEqual(getPhotos(three).map((p) => p.src), ["A", "B", "C"]);
+  const swapped = withPhotos(three, makeCover(getPhotos(three), 2));
+  assert.equal(swapped.photo, "C");
+  assert.equal(swapped.photoOriginal, "C0");
+  assert.deepEqual(getPhotos(swapped).map((p) => p.src), ["C", "A", "B"]);
+  assert.equal(withPhotos(three, []).photo, undefined);
+  assert.equal(withPhotos(three, []).extraPhotos, undefined);
+});
+
+test("копия: все фото карточки попадают в папку photos и возвращаются", async () => {
+  const data = sample();
+  const other = "data:image/png;base64,iVBORw0KGgo=";
+  data.cards[0] = { ...data.cards[0]!, extraPhotos: [{ photo: other, photoOriginal: PIXEL }] };
+  const original = structuredClone(data);
+  const zip = await buildBackup(data, meta);
+  assert.deepEqual(data, original);
+  const files = await readZip(zip);
+  assert.equal([...files.keys()].filter((n) => n.startsWith("photos/")).length, 2);
+  assert.ok(!new TextDecoder().decode(files.get("cards.json")).includes("base64"));
+  const restored = await parseBackup(zip);
+  assert.deepEqual((restored.cards[0] as any).extraPhotos, [{ photo: other, photoOriginal: PIXEL }]);
 });

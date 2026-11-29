@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import CardForm from "../components/CardForm.svelte";
   import { cardById, go } from "../lib/state.svelte";
 
@@ -9,7 +10,7 @@
 
 <div class="screen">
   <div class="topbar">
-    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(card ? `card/${card.id}` : "colors")}>←</button>
+    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(card ? `card/${card.id}` : "colors")}><Icon name="back" /></button>
     <h1>Изменить</h1>
   </div>
   {#if card}

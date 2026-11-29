@@ -1,15 +1,25 @@
 <script lang="ts">
-  import { applyGains, solveCorrection, type Correction } from "@palette/core";
+  import Icon from "../components/Icon.svelte";
+  import {
+    applyGains,
+    getPhotos,
+    solveCorrection,
+    withPhotos,
+    type Correction,
+  } from "@palette/core";
   import Modal from "../components/Modal.svelte";
   import { cardById, go, saveCard } from "../lib/state.svelte";
   import { loadImage } from "../lib/image";
   import { toast } from "../lib/toast.svelte";
 
-  let { cardId }: { cardId?: string } = $props();
+  let { cardId, photoIndex }: { cardId?: string; photoIndex?: string } = $props();
 
   const card = $derived(cardId ? cardById(cardId) : undefined);
   // Всегда правим исходный снимок, чтобы поправки не накапливались.
-  const source = $derived(card?.photoOriginal ?? card?.photo);
+  const index = $derived(Number(photoIndex ?? 0));
+  const photos = $derived(card ? getPhotos(card) : []);
+  const current = $derived(photos[index]);
+  const source = $derived(current?.original ?? current?.src);
 
   let view = $state<HTMLCanvasElement>();
   let loupe = $state<HTMLCanvasElement>();
@@ -130,26 +140,18 @@
   }
 
   async function save(): Promise<void> {
-    if (!card || !result) return;
-    await saveCard({
-      ...card,
-      photoOriginal: card.photoOriginal ?? card.photo,
-      photo: result,
-      updatedAt: new Date().toISOString(),
-    });
+    if (!card || !current || !result) return;
+    const next = photos.map((p, i) => (i === index ? { src: result!, original: p.original ?? p.src } : p));
+    await saveCard({ ...withPhotos(card, next), updatedAt: new Date().toISOString() });
     toast("Фото сохранено, оригинал тоже остался");
     go(`card/${card.id}`);
   }
 
   async function reset(): Promise<void> {
     resetOpen = false;
-    if (!card?.photoOriginal) return;
-    await saveCard({
-      ...card,
-      photo: card.photoOriginal,
-      photoOriginal: undefined,
-      updatedAt: new Date().toISOString(),
-    });
+    if (!card || !current?.original) return;
+    const next = photos.map((p, i) => (i === index ? { src: p.original! } : p));
+    await saveCard({ ...withPhotos(card, next), updatedAt: new Date().toISOString() });
     toast("Вернула исходное фото");
     go(`card/${card.id}`);
   }
@@ -159,7 +161,7 @@
 
 <div class="screen">
   <div class="topbar">
-    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(card ? `card/${card.id}` : "colors")}>←</button>
+    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(card ? `card/${card.id}` : "colors")}><Icon name="back" /></button>
     <h1>Пипетка</h1>
   </div>
 
@@ -249,7 +251,7 @@
       </button>
     {/if}
 
-    {#if card.photoOriginal}
+    {#if current?.original}
       <button class="btn danger block" onclick={() => (resetOpen = true)}>Вернуть исходное фото</button>
     {/if}
 

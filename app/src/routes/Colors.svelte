@@ -1,4 +1,6 @@
 <script lang="ts">
+  import ColorPhoto from "../components/ColorPhoto.svelte";
+  import Icon from "../components/Icon.svelte";
   import { needsBackup, temperatureOf, type Temperature } from "@palette/core";
   import { cardsOf, go, roomsOf, store } from "../lib/state.svelte";
 
@@ -80,14 +82,14 @@
     {:else}
       <div class="tiles">
         {#each list as card (card.id)}
-          <button class="tile" onclick={() => go(`card/${card.id}`)}>
-            <span class="fill" style={`background:${card.hex}`}></span>
-            <span class="body">
+          <div class="tile">
+            <ColorPhoto color={card.hex} photo={card.photo} label={card.title} onopen={() => go(`card/${card.id}`)} />
+            <button class="body" onclick={() => go(`card/${card.id}`)}>
               <strong>{card.title}</strong>
               <span class="small">{card.measuredWhat || roomName(card.roomId)}</span>
               <span class="small">{card.hex} · LRV {Math.round(card.lrv)}</span>
-            </span>
-          </button>
+            </button>
+          </div>
         {/each}
       </div>
     {/if}
@@ -95,5 +97,5 @@
 </div>
 
 <div class="actionbar">
-  <button class="btn primary" onclick={() => go("new")}>Новый замер</button>
+  <button class="btn primary" onclick={() => go("new")}><Icon name="plus" size={18} />Новый замер</button>
 </div>
