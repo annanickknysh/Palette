@@ -29,13 +29,15 @@
       role="dialog"
       aria-modal="true"
       aria-label={title}
+      tabindex="-1"
       onclick={(event) => event.stopPropagation()}
+      onkeydown={(event) => event.key === "Escape" && oncancel()}
     >
       <h2>{title}</h2>
-      {#if text}<p class="muted" style="margin-top:8px">{text}</p>{/if}
-      <div class="sheet-actions">
-        <button class="ghost" onclick={oncancel}>{cancelText}</button>
-        <button class={danger ? "primary danger-bg" : "primary"} onclick={onconfirm}>
+      {#if text}<p class="muted">{text}</p>{/if}
+      <div class="cols2">
+        <button class="btn" onclick={oncancel}>{cancelText}</button>
+        <button class={danger ? "btn danger-fill" : "btn primary"} onclick={onconfirm}>
           {confirmText}
         </button>
       </div>

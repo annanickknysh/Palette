@@ -146,3 +146,10 @@ export function isCool(lab: Lab): boolean {
 export function chroma(lab: Lab): number {
   return Math.hypot(lab.a, lab.b);
 }
+
+export type Temperature = "warm" | "cool" | "neutral";
+
+/** Группа для фильтра по оттенку: те же пороги, что в правилах сочетаемости. */
+export function temperatureOf(lab: Lab): Temperature {
+  return isWarm(lab) ? "warm" : isCool(lab) ? "cool" : "neutral";
+}

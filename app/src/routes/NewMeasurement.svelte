@@ -1,11 +1,16 @@
 <script lang="ts">
   import CardForm from "../components/CardForm.svelte";
+  import { cardById, go } from "../lib/state.svelte";
+
+  let { fromId }: { fromId?: string } = $props();
+
+  const from = $derived(fromId ? cardById(fromId) : undefined);
 </script>
 
 <div class="screen">
   <div class="topbar">
-    <button class="back" aria-label="Назад" onclick={() => history.back()}>←</button>
-    <h1>Новый замер</h1>
+    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(from ? `card/${from.id}` : "colors")}>←</button>
+    <h1>{from ? "Ещё замер" : "Новый замер"}</h1>
   </div>
-  <CardForm />
+  <CardForm {from} />
 </div>

@@ -1,8 +1,10 @@
 /** Глобальное состояние приложения (Svelte 5 runes). */
 import {
   getAll,
+  getSetting,
   put,
   remove,
+  setSetting,
   uid,
   type Apartment,
   type PaletteRow,
@@ -10,6 +12,15 @@ import {
   type RoomItem,
   type StoredCard,
 } from "./db";
+import type { BackupData } from "@palette/core";
+
+/** Состояние резервной копии: для напоминания. */
+export interface BackupState {
+  lastBackupAt: string | null;
+  /** С какого момента отсчитывать 7 дней. */
+  since: string | null;
+  changes: number;
+}
 
 export const store = $state({
   ready: false,
@@ -20,6 +31,7 @@ export const store = $state({
   roomItems: [] as RoomItem[],
   currentApartmentId: "" as string,
   route: "" as string,
+  backup: { lastBackupAt: null, since: null, changes: 0 } as BackupState,
 });
 
 export function parseRoute(): { name: string; id?: string; sub?: string } {
@@ -54,6 +66,13 @@ export async function reload(): Promise<void> {
   if (!store.apartments.some((a) => a.id === store.currentApartmentId)) {
     store.currentApartmentId = store.apartments[0]!.id;
   }
+  const saved = await getSetting<BackupState | null>("backup", null);
+  const oldest = cards.at(-1)?.createdAt ?? null;
+  store.backup = saved ?? {
+    lastBackupAt: null,
+    since: oldest,
+    changes: cards.length || palette.length ? 1 : 0,
+  };
   store.ready = true;
 }
 
@@ -62,6 +81,7 @@ export async function saveCard(card: StoredCard): Promise<void> {
   // Двойная страховка: snapshot + JSON-клон, чтобы вложенные объекты тоже стали простыми.
   const plain = JSON.parse(JSON.stringify($state.snapshot(card))) as StoredCard;
   await put("cards", plain);
+  await markChanged();
   await reload();
 }
 
@@ -70,29 +90,75 @@ export async function deleteCard(id: string): Promise<void> {
   for (const item of store.roomItems.filter((i) => i.cardId === id)) {
     await remove("roomItems", item.id);
   }
+  await markChanged();
   await reload();
 }
 
-export async function addApartment(name: string): Promise<void> {
-  await put("apartments", { id: uid(), name, createdAt: new Date().toISOString() });
+export async function addApartment(name: string): Promise<Apartment> {
+  const apartment: Apartment = { id: uid(), name, createdAt: new Date().toISOString() };
+  await put("apartments", apartment);
+  await markChanged();
   await reload();
+  return apartment;
 }
 
 export async function addRoom(apartmentId: string, name: string): Promise<Room> {
   const room: Room = { id: uid(), apartmentId, name };
   await put("rooms", room);
+  await markChanged();
   await reload();
   return room;
 }
 
 export async function addRoomItem(item: Omit<RoomItem, "id">): Promise<void> {
   await put("roomItems", { ...item, id: uid() });
+  await markChanged();
   await reload();
 }
 
 export async function deleteRoomItem(id: string): Promise<void> {
   await remove("roomItems", id);
+  await markChanged();
   await reload();
+}
+
+export async function setShare(id: string, share: number): Promise<void> {
+  const item = store.roomItems.find((i) => i.id === id);
+  if (!item) return;
+  await put("roomItems", { ...$state.snapshot(item), share });
+  await markChanged();
+  await reload();
+}
+
+export async function markChanged(count = 1): Promise<void> {
+  if (count <= 0) return;
+  const current = $state.snapshot(store.backup);
+  const next: BackupState = {
+    ...current,
+    since: current.since ?? current.lastBackupAt ?? new Date().toISOString(),
+    changes: current.changes + count,
+  };
+  store.backup = next;
+  await setSetting("backup", next);
+}
+
+/** at = null — данные только что восстановлены из копии, напоминать не о чем. */
+export async function markBackedUp(at: string | null): Promise<void> {
+  const next: BackupState = {
+    lastBackupAt: at ?? store.backup.lastBackupAt,
+    since: at,
+    changes: 0,
+  };
+  store.backup = next;
+  await setSetting("backup", next);
+}
+
+/** Все данные прямо из базы — для резервной копии. */
+export async function readAll(): Promise<BackupData> {
+  const [apartments, rooms, cards, palette, roomItems] = await Promise.all(
+    ["apartments", "rooms", "cards", "palette", "roomItems"].map((name) => getAll<{ id: string }>(name)),
+  );
+  return { apartments, rooms, cards, palette, roomItems } as BackupData;
 }
 
 export function roomsOf(apartmentId: string): Room[] {

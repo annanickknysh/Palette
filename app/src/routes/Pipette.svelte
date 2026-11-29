@@ -1,228 +1,268 @@
 <script lang="ts">
-  import { labToLinearRgb } from "@palette/core";
-  import { cardById, go, reload, saveCard } from "../lib/state.svelte";
+  import { applyGains, solveCorrection, type Correction } from "@palette/core";
+  import Modal from "../components/Modal.svelte";
+  import { cardById, go, saveCard } from "../lib/state.svelte";
+  import { loadImage } from "../lib/image";
   import { toast } from "../lib/toast.svelte";
 
   let { cardId }: { cardId?: string } = $props();
 
   const card = $derived(cardId ? cardById(cardId) : undefined);
+  // Всегда правим исходный снимок, чтобы поправки не накапливались.
+  const source = $derived(card?.photoOriginal ?? card?.photo);
 
-  let original = $state<string | null>(null);
-  let corrected = $state<string | null>(null);
+  let view = $state<HTMLCanvasElement>();
+  let loupe = $state<HTMLCanvasElement>();
+  /** Исходные пиксели. */
+  let original: ImageData | null = null;
+  let originalCanvas: HTMLCanvasElement | null = null;
+
+  let size = $state({ w: 1, h: 1 });
   let point = $state<{ x: number; y: number } | null>(null);
-  let sampledHex = $state<string | null>(null);
-  let warning = $state<string | null>(null);
+  /** Диаметр кружка в процентах ширины фото. */
+  let diameter = $state(8);
+  let dragging = $state(false);
+  let report = $state.raw<Correction | null>(null);
+  let result = $state<string | null>(null);
+  let showResult = $state(false);
   let busy = $state(false);
-
-  let sourceCanvas: HTMLCanvasElement | undefined = $state();
-  let resultCanvas: HTMLCanvasElement | undefined = $state();
-
-  function srgbToLinear(v: number): number {
-    const c = v / 255;
-    return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  }
-
-  function linearToSrgb(v: number): number {
-    const c = Math.max(0, Math.min(1, v));
-    const out = c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-    return Math.round(out * 255);
-  }
-
-  function drawSource(dataUrl: string): void {
-    if (!sourceCanvas) return;
-    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
-    const img = new Image();
-    img.onload = () => {
-      const scale = Math.min(1, 900 / img.width);
-      sourceCanvas!.width = Math.round(img.width * scale);
-      sourceCanvas!.height = Math.round(img.height * scale);
-      ctx.drawImage(img, 0, 0, sourceCanvas!.width, sourceCanvas!.height);
-    };
-    img.src = dataUrl;
-  }
+  let resetOpen = $state(false);
 
   $effect(() => {
-    if (card?.photo && card.photo !== original) {
-      original = card.photo;
-      corrected = null;
-      point = null;
-      sampledHex = null;
-      warning = null;
-      requestAnimationFrame(() => drawSource(card.photo!));
-    }
+    const url = source;
+    const canvas = view;
+    if (!url || !canvas) return;
+    loadImage(url)
+      .then((img) => {
+        const scale = Math.min(1, 1600 / Math.max(img.naturalWidth, img.naturalHeight));
+        const w = Math.round(img.naturalWidth * scale);
+        const h = Math.round(img.naturalHeight * scale);
+        originalCanvas = document.createElement("canvas");
+        originalCanvas.width = w;
+        originalCanvas.height = h;
+        const ctx = originalCanvas.getContext("2d", { willReadFrequently: true })!;
+        ctx.drawImage(img, 0, 0, w, h);
+        original = ctx.getImageData(0, 0, w, h);
+        canvas.width = w;
+        canvas.height = h;
+        canvas.getContext("2d")!.drawImage(originalCanvas, 0, 0);
+        size = { w, h };
+      })
+      .catch((error: Error) => toast(error.message, "warn"));
   });
 
-  function tap(event: MouseEvent): void {
-    if (!sourceCanvas || !card) return;
-    const rect = sourceCanvas.getBoundingClientRect();
-    const x = Math.round(((event.clientX - rect.left) / rect.width) * sourceCanvas.width);
-    const y = Math.round(((event.clientY - rect.top) / rect.height) * sourceCanvas.height);
-    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
+  const radius = (): number => (size.w * diameter) / 200;
 
-    const size = 8;
-    const data = ctx.getImageData(
-      Math.max(0, x - size),
-      Math.max(0, y - size),
-      size * 2 + 1,
-      size * 2 + 1,
-    ).data;
-
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < data.length; i += 4) {
-      r += data[i]!; g += data[i + 1]!; b += data[i + 2]!; n += 1;
+  /** Показывает на холсте оригинал или результат. */
+  function paint(after: boolean): void {
+    if (!view || !original || !originalCanvas) return;
+    const ctx = view.getContext("2d")!;
+    showResult = after;
+    if (!after || !report) {
+      ctx.drawImage(originalCanvas, 0, 0);
+      return;
     }
-    r = Math.round(r / n); g = Math.round(g / n); b = Math.round(b / n);
-
-    const luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-    warning =
-      luminance > 0.93
-        ? "Похоже на пересвет — выберите место без блика."
-        : luminance < 0.05
-          ? "Слишком тёмная точка — тени исправляются плохо."
-          : null;
-
-    point = { x: x / sourceCanvas.width, y: y / sourceCanvas.height };
-    sampledHex = `#${[r, g, b].map((v) => v.toString(16).padStart(2, "0")).join("")}`.toUpperCase();
-    corrected = null;
+    const copy = new ImageData(new Uint8ClampedArray(original.data), original.width, original.height);
+    applyGains(copy.data, report.gains);
+    ctx.putImageData(copy, 0, 0);
   }
 
-  function correct(): void {
-    if (!sourceCanvas || !card) return;
-    const ctx = sourceCanvas.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return;
-    const target = labToLinearRgb(card.lab);
+  function clearResult(): void {
+    if (!report) return;
+    report = null;
+    result = null;
+    paint(false);
+  }
 
-    const image = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
-    const data = image.data;
-
-    // Средний цвет выбранной области в линейном свете
-    const cx = Math.round((point?.x ?? 0.5) * sourceCanvas.width);
-    const cy = Math.round((point?.y ?? 0.5) * sourceCanvas.height);
-    const size = 8;
-    const sx = Math.max(0, cx - size);
-    const sy = Math.max(0, cy - size);
-    const sw = Math.min(size * 2 + 1, sourceCanvas.width - sx);
-    const sh = Math.min(size * 2 + 1, sourceCanvas.height - sy);
-    const region = ctx.getImageData(sx, sy, sw, sh).data;
-
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let i = 0; i < region.length; i += 4) {
-      r += srgbToLinear(region[i]!);
-      g += srgbToLinear(region[i + 1]!);
-      b += srgbToLinear(region[i + 2]!);
-      n += 1;
+  function drawLoupe(): void {
+    if (!loupe || !originalCanvas || !point) return;
+    const ctx = loupe.getContext("2d")!;
+    const side = Math.max(radius() * 3, size.w / 12);
+    const zoom = loupe.width / side;
+    ctx.fillStyle = "#000";
+    ctx.fillRect(0, 0, loupe.width, loupe.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(originalCanvas, point.x - side / 2, point.y - side / 2, side, side, 0, 0, loupe.width, loupe.height);
+    for (const [width, color] of [[5, "#000"], [2, "#fff"]] as const) {
+      ctx.lineWidth = width;
+      ctx.strokeStyle = color;
+      ctx.beginPath();
+      ctx.arc(loupe.width / 2, loupe.height / 2, radius() * zoom, 0, Math.PI * 2);
+      ctx.stroke();
     }
-    r /= n; g /= n; b /= n;
+  }
 
-    const clamp = (value: number): number => Math.max(0.55, Math.min(1.8, value));
-    const gain = {
-      r: clamp(target.r / Math.max(r, 0.002)),
-      g: clamp(target.g / Math.max(g, 0.002)),
-      b: clamp(target.b / Math.max(b, 0.002)),
+  function move(event: PointerEvent): void {
+    if (!view) return;
+    const rect = view.getBoundingClientRect();
+    const clamp = (v: number, max: number): number => Math.max(0, Math.min(max - 1, v));
+    point = {
+      x: clamp(((event.clientX - rect.left) / rect.width) * size.w, size.w),
+      y: clamp(((event.clientY - rect.top) / rect.height) * size.h, size.h),
     };
+    drawLoupe();
+  }
 
-    for (let i = 0; i < data.length; i += 4) {
-      data[i] = linearToSrgb(srgbToLinear(data[i]!) * gain.r);
-      data[i + 1] = linearToSrgb(srgbToLinear(data[i + 1]!) * gain.g);
-      data[i + 2] = linearToSrgb(srgbToLinear(data[i + 2]!) * gain.b);
-    }
+  function down(event: PointerEvent): void {
+    clearResult();
+    dragging = true;
+    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+    // Лупа появляется в DOM после этого кадра.
+    move(event);
+    requestAnimationFrame(drawLoupe);
+  }
 
-    if (!resultCanvas) return;
-    resultCanvas.width = sourceCanvas.width;
-    resultCanvas.height = sourceCanvas.height;
-    const out = resultCanvas.getContext("2d");
-    if (!out) return;
-    out.putImageData(image, 0, 0);
-    corrected = resultCanvas.toDataURL("image/jpeg", 0.88);
-    busy = false;
+  function apply(): void {
+    if (!card || !point || !original) return;
+    busy = true;
+    // Даём кнопке перерисоваться до тяжёлого счёта.
+    setTimeout(() => {
+      try {
+        report = solveCorrection(original!.data, size.w, size.h, { ...point!, radius: radius() }, card.lab);
+        paint(true);
+        result = view!.toDataURL("image/jpeg", 0.92);
+      } catch (error) {
+        toast((error as Error).message, "warn");
+      } finally {
+        busy = false;
+      }
+    }, 30);
   }
 
   async function save(): Promise<void> {
-    if (!card || !corrected) return;
+    if (!card || !result) return;
     await saveCard({
       ...card,
       photoOriginal: card.photoOriginal ?? card.photo,
-      photo: corrected,
+      photo: result,
       updatedAt: new Date().toISOString(),
     });
-    await reload();
-    toast("Фото выровнено и сохранено");
+    toast("Фото сохранено, оригинал тоже остался");
     go(`card/${card.id}`);
   }
+
+  async function reset(): Promise<void> {
+    resetOpen = false;
+    if (!card?.photoOriginal) return;
+    await saveCard({
+      ...card,
+      photo: card.photoOriginal,
+      photoOriginal: undefined,
+      updatedAt: new Date().toISOString(),
+    });
+    toast("Вернула исходное фото");
+    go(`card/${card.id}`);
+  }
+
+  const rgb = (c: [number, number, number]): string => `rgb(${c.join(",")})`;
 </script>
 
 <div class="screen">
   <div class="topbar">
-    <button class="back" aria-label="Назад" onclick={() => (card ? go(`card/${card.id}`) : go("colors"))}>←</button>
-    <h1>Выровнять фото</h1>
+    <button class="btn icon-btn" aria-label="Назад" onclick={() => go(card ? `card/${card.id}` : "colors")}>←</button>
+    <h1>Пипетка</h1>
   </div>
 
   {#if !card}
     <p class="empty">Откройте пипетку из карточки цвета.</p>
-  {:else if !card.photo}
-    <div class="notice">
-      У карточки нет фото. Добавьте снимок в карточке — и вернитесь сюда.
-    </div>
-    <button class="ghost" style="width:100%" onclick={() => go(`card/${card.id}/edit`)}>
-      Перейти к карточке
-    </button>
+  {:else if !source}
+    <div class="note">У карточки нет фото. Добавьте снимок — и вернитесь сюда.</div>
+    <button class="btn block" onclick={() => go(`card/${card.id}/edit`)}>Перейти к карточке</button>
   {:else}
-    <div class="card">
-      <div style="display:flex;align-items:center;gap:10px">
-        <span class="dot" style={`background:${card.hex};width:32px;height:32px`}></span>
-        <div>
-          <div style="font-weight:600">{card.title}</div>
-          <div class="muted">Цель: {card.hex} · L {card.lab.L.toFixed(1)} · a {card.lab.a.toFixed(1)} · b {card.lab.b.toFixed(1)}</div>
-        </div>
-      </div>
-    </div>
+    <p class="muted">Поставьте кружок на измеренную поверхность. Ведите пальцем — лупа покажет место.</p>
 
-    <p class="muted" style="margin-bottom:10px">
-      Тапните по месту, где на фото лежит измеренная поверхность — например,
-      по самой ткани, а не по блику.
-    </p>
-
-    <div class="canvas-wrap">
-      <canvas bind:this={sourceCanvas} style="width:100%;border-radius:16px;display:block" onclick={tap}></canvas>
+    <div class="stage" style={`width:min(100%, calc(46vh * ${size.w / size.h}))`} onpointerdown={down} onpointermove={(e) => dragging && move(e)} onpointerup={() => (dragging = false)} onpointercancel={() => (dragging = false)}>
+      <canvas class="view" bind:this={view}></canvas>
       {#if point}
         <span
-          class="sample-mark"
-          style={`left:${point.x * 100}%;top:${point.y * 100}%`}
+          class="ring"
+          style={`left:${(point.x / size.w) * 100}%;top:${(point.y / size.h) * 100}%;width:${diameter}%`}
         ></span>
+        {#if dragging}
+          <canvas
+            class="loupe"
+            width="256"
+            height="256"
+            bind:this={loupe}
+            style={`left:${(point.x / size.w) * 100}%;top:calc(${(point.y / size.h) * 100}% ${point.y / size.h < 0.4 ? "+ 56px" : "- 184px"})`}
+          ></canvas>
+        {/if}
       {/if}
     </div>
 
-    {#if sampledHex}
-      <div class="match-row" style="margin-top:10px">
-        <span class="dot" style={`background:${sampledHex};width:28px;height:28px`}></span>
-        <span>Точка: {sampledHex}</span>
-      </div>
-    {/if}
+    <div class="field">
+      <label for="diameter">Размер кружка</label>
+      <input
+        id="diameter"
+        type="range"
+        min="2"
+        max="30"
+        bind:value={diameter}
+        oninput={clearResult}
+      />
+    </div>
 
-    {#if warning}<p class="callout warn">{warning}</p>{/if}
-
-    <button class="primary" style="margin-top:14px" disabled={!point || busy} onclick={() => { busy = true; correct(); }}>
-      {busy ? "Считаю…" : "Выровнять"}
-    </button>
-
-    {#if corrected}
-      <div class="card" style="margin-top:16px">
-        <div class="card-title">После выравнивания</div>
-        <img class="photo" src={corrected} alt="Выровненное фото" />
-        <p class="muted" style="margin-top:8px">
-          Точно совпадает только область под точкой. Остальное — правдоподобнее,
-          но не измерено.
-        </p>
-      </div>
-
+    <div class="card">
       <div class="row">
-        <button class="ghost" onclick={save}>Сохранить в карточку</button>
-        <button class="ghost" onclick={() => { corrected = null; point = null; sampledHex = null; }}>Сбросить</button>
+        <span class="swatch" style={`background:${card.hex}`}></span>
+        <span>Это вот этот цвет:<br /><strong>{card.title}</strong></span>
+        <span class="end">{card.hex}</span>
       </div>
+      {#if report}
+        <div class="row">
+          <span class="swatch" style={`background:${rgb(report.before)}`}></span>
+          <span>Было в кружке</span>
+          <span class="end"></span>
+        </div>
+        <div class="row">
+          <span class="swatch" style={`background:${rgb(report.after)}`}></span>
+          <span>Стало в кружке</span>
+          <span class="end">ΔE {report.deltaE.toFixed(1)}</span>
+        </div>
+      {/if}
+    </div>
+
+    {#if report}
+      {#if report.deltaE >= 2}
+        <p class="note risk">
+          Точно подогнать не получилось{report.outOfGamut ? ": этот цвет экран не показывает" : ""}.
+          Попробуйте другое место без бликов и теней.
+        </p>
+      {/if}
+      {#if report.strong}
+        <p class="note warn">Правка сильная: остальное фото может выглядеть неестественно.</p>
+      {/if}
+      {#if report.exposure !== "ok"}
+        <p class="note warn">
+          {report.exposure === "bright" ? "Место пересвечено — выберите участок без блика." : "Место почти чёрное — тени исправляются плохо."}
+        </p>
+      {/if}
+
+      <div class="segment" role="group" aria-label="Сравнить">
+        <button aria-pressed={!showResult} onclick={() => paint(false)}>До</button>
+        <button aria-pressed={showResult} onclick={() => paint(true)}>После</button>
+      </div>
+      <button class="btn primary block" onclick={save}>Сохранить фото</button>
+    {:else}
+      <button class="btn primary block" disabled={!point || busy} onclick={apply}>
+        {busy ? "Считаю…" : "Сделать этим цветом"}
+      </button>
     {/if}
 
-    <canvas bind:this={resultCanvas} style="display:none"></canvas>
+    {#if card.photoOriginal}
+      <button class="btn danger block" onclick={() => (resetOpen = true)}>Вернуть исходное фото</button>
+    {/if}
+
+    <p class="small">Точный цвет — только в кружке. Тени и смешанный свет не исправляются. Замер карточки не меняется.</p>
   {/if}
 </div>
+
+<Modal
+  open={resetOpen}
+  title="Вернуть исходное фото?"
+  text="Поправленная версия будет удалена."
+  confirmText="Вернуть"
+  danger
+  onconfirm={reset}
+  oncancel={() => (resetOpen = false)}
+/>

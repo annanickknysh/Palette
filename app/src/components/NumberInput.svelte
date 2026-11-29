@@ -4,48 +4,32 @@
     label: string;
     value: string;
     allowSign?: boolean;
-    hint?: string;
   }
 
-  let { id, label, value = $bindable(), allowSign = false, hint }: Props = $props();
+  let { id, label, value = $bindable(), allowSign = false }: Props = $props();
 
   function normalize(raw: string): string {
-    return raw.replace(/[^\d.,\-+]/g, "").replace(",", ".");
+    return raw.replace(/−/g, "-").replace(/[^\d.,\-+]/g, "").replace(",", ".");
   }
 
   function toggleSign(): void {
-    if (value.startsWith("-")) {
-      value = value.slice(1);
-    } else if (value !== "" && value !== "0") {
-      value = `-${value}`;
-    } else {
-      value = "-";
-    }
+    value = value.startsWith("-") ? value.slice(1) : `-${value}`;
   }
 </script>
 
-<div class="field">
+<div class="field number">
   <label for={id}>{label}</label>
-  <div class="number-row">
-    <input
-      {id}
-      type="text"
-      inputmode="decimal"
-      autocomplete="off"
-      spellcheck="false"
-      placeholder="0"
-      value={value}
-      oninput={(event) => (value = normalize((event.currentTarget as HTMLInputElement).value))}
-    />
-    {#if allowSign}
-      <button
-        type="button"
-        class="sign"
-        aria-label="Сменить знак"
-        title="Сменить знак"
-        onclick={toggleSign}
-      >±</button>
-    {/if}
-  </div>
-  {#if hint}<span class="hint">{hint}</span>{/if}
+  <input
+    {id}
+    type="text"
+    inputmode="decimal"
+    autocomplete="off"
+    spellcheck="false"
+    placeholder="0"
+    value={value}
+    oninput={(event) => (value = normalize(event.currentTarget.value))}
+  />
+  {#if allowSign}
+    <button type="button" class="btn" aria-label={`Сменить знак ${label}`} onclick={toggleSign}>±</button>
+  {/if}
 </div>
