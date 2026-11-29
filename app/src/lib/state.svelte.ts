@@ -34,6 +34,16 @@ export const store = $state({
   backup: { lastBackupAt: null, since: null, changes: 0 } as BackupState,
 });
 
+/** Замена из проверки комнаты, которую открываем в «Примерить». */
+export interface TryDraft {
+  roomId: string;
+  itemId: string;
+  role: RoomItem["role"];
+  lab: { L: number; a: number; b: number };
+}
+
+export const draft: { next: TryDraft | null } = { next: null };
+
 export function parseRoute(): { name: string; id?: string; sub?: string } {
   const raw = (window.location.hash || "#/colors").replace(/^#\/?/, "");
   const [name, id, sub] = raw.split("/");

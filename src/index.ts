@@ -6,6 +6,7 @@ export * from "./rules/compat.js";
 export * from "./rules/pair.js";
 export * from "./rules/roles.js";
 export * from "./rules/suggest.js";
+export * from "./rules/explain.js";
 export * from "./color/correct.js";
 export * from "./data/zip.js";
 export * from "./data/csv.js";

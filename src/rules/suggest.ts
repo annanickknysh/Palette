@@ -36,20 +36,24 @@ const L_STEPS = [-36, -30, -24, -18, -14, -10, -7, 0, 7, 10, 14, 18, 24, 30, 36]
 const C_STEPS = [0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1, 1.2, 1.4, 1.7];
 const H_STEPS = [-90, -75, -60, -45, -35, -25, -15, 0, 15, 25, 35, 45, 60, 75, 90];
 
-export function suggestColors(next: Lab, others: RoomColor[], limit = 3): Suggestion[] {
-  const current = countProblems(next, others);
-  if (!current) return [];
-  const base = labToLch(next);
+export interface Variant {
+  lab: Lab;
+  change: string;
+  deltaE: number;
+  axes: Axis[];
+}
 
-  const found: Array<Suggestion & { axes: Axis[] }> = [];
+/** Близкие варианты цвета: меняем не больше двух свойств сразу, иначе это уже другой цвет. */
+export function variants(next: Lab, hueSteps: number[] = H_STEPS): Variant[] {
+  const base = labToLch(next);
+  const list: Variant[] = [];
   for (const dL of L_STEPS) {
     for (const k of C_STEPS) {
-      for (const dh of H_STEPS) {
+      for (const dh of hueSteps) {
         const axes: Axis[] = [];
         if (dL) axes.push("light");
         if (k !== 1) axes.push("chroma");
         if (dh) axes.push("hue");
-        // Не больше двух изменений сразу: иначе это уже другой цвет.
         if (!axes.length || axes.length > 2) continue;
         const L = base.L + dL;
         if (L < 5 || L > 97) continue;
@@ -59,8 +63,6 @@ export function suggestColors(next: Lab, others: RoomColor[], limit = 3): Sugges
         const round = (v: number): number => Math.round(v * 10) / 10;
         const lab = { L: round(exact.L), a: round(exact.a), b: round(exact.b) };
         if (!inGamut(lab)) continue;
-        const problems = countProblems(lab, others);
-        if (problems >= current) continue;
         const deltaE = deltaE2000(next, lab);
         if (deltaE < 3) continue;
         const words = [
@@ -68,10 +70,21 @@ export function suggestColors(next: Lab, others: RoomColor[], limit = 3): Sugges
           k !== 1 ? (k < 1 ? "приглушённее" : "насыщеннее") : "",
           dh ? `оттенок ближе к ${hueName(h)}` : "",
         ].filter(Boolean);
-        found.push({ lab, change: words.join(", "), deltaE, problems, axes });
+        list.push({ lab, change: words.join(", "), deltaE, axes });
       }
     }
   }
+  return list;
+}
+
+export function suggestColors(next: Lab, others: RoomColor[], limit = 3): Suggestion[] {
+  const current = countProblems(next, others);
+  if (!current) return [];
+
+  const found = variants(next).flatMap((v) => {
+    const problems = countProblems(v.lab, others);
+    return problems < current ? [{ ...v, problems }] : [];
+  });
   found.sort((a, b) => a.problems - b.problems || a.deltaE - b.deltaE);
   if (!found.length) return [];
 

@@ -292,3 +292,12 @@ button.pair { width: 100%; padding: 0; border: 0; background: none; text-align: 
 .duo { display: flex; height: 44px; border-radius: var(--radius-s); overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.12); }
 .duo i { flex: 1; }
 .actionbar > .btn { padding: 0 18px; white-space: nowrap; }
+
+/* Раскрываемые проверки комнаты */
+.check { display: block; width: 100%; padding: 0; border: 0; background: none; text-align: left; }
+.check .more { display: block; min-height: 24px; font-size: 13px; text-decoration: underline; text-underline-offset: 3px; }
+.change { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.chipbox { display: flex; flex-direction: column; gap: 2px; text-align: center; }
+.chipbox i { display: block; height: 56px; border-radius: var(--radius-s); border: 1px solid rgba(0, 0, 0, 0.12); }
+.sheet > * { flex-shrink: 0; }
+.sheet.picker > .picker-list { flex-shrink: 1; }
