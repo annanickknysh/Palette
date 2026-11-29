@@ -2,11 +2,14 @@
   import CardPicker from "../components/CardPicker.svelte";
   import RoomScheme from "../components/RoomScheme.svelte";
   import Icon from "../components/Icon.svelte";
-  import { checkCompatibility, guessRole, normalizeShares, type Role, type RuleColor } from "@palette/core";
+  import {
+    checkCompatibility, explainCheck, fixCheck, guessRole, labToHex, normalizeShares,
+    type CheckId, type Fix, type Role, type RuleColor,
+  } from "@palette/core";
   import Modal from "../components/Modal.svelte";
-  import { addRoomItems, cardById, deleteRoomItem, go, setRole, setShare, store } from "../lib/state.svelte";
+  import { addRoomItems, cardById, deleteRoomItem, draft, go, setRole, setShare, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
-  import { LEVEL_LABEL, ROLE_LABEL, ROLE_SHARE } from "../lib/format";
+  import { LEVEL_LABEL, ROLE_LABEL, ROLE_SHARE, signed } from "../lib/format";
 
   let { id, addCardId }: { id: string; addCardId?: string } = $props();
 
@@ -23,14 +26,31 @@
 
   const normalized = $derived(normalizeShares(items.map((i) => i.share)));
 
-  const colors = $derived(
-    items.flatMap((item): RuleColor[] => {
+  /** Элементы с живыми карточками: номера в colors совпадают с номерами здесь. */
+  const live = $derived(
+    items.flatMap((item) => {
       const card = cardById(item.cardId);
-      return card ? [{ role: item.role, label: card.title, lab: card.lab }] : [];
+      return card ? [{ item, card }] : [];
     }),
   );
+  const colors = $derived(live.map(({ item, card }): RuleColor => ({ role: item.role, label: card.title, lab: card.lab })));
 
-  const checks = $derived(checkCompatibility(colors, items.map((i) => i.share)));
+  // Сумму долей не проверяем: проценты и так пересчитываются до 100.
+  const checks = $derived(checkCompatibility(colors));
+
+  /** Раскрытая проверка; замены считаем только когда окно открыто. */
+  let explaining = $state<CheckId | null>(null);
+  const checked = $derived(checks.find((c) => c.id === explaining));
+  const explanation = $derived(explaining ? explainCheck(explaining, colors) : null);
+  const fixes = $derived(explaining ? fixCheck(explaining, colors) : []);
+
+  function tryFix(fix: Fix): void {
+    const target = live[fix.index];
+    if (!target) return;
+    draft.next = { roomId: id, itemId: target.item.id, role: target.item.role, lab: { ...fix.lab } };
+    go(`try/-/${id}`);
+  }
+
   const parts = $derived(
     items.flatMap((item) => {
       const card = cardById(item.cardId);
@@ -172,15 +192,73 @@
       <div class="card">
         <h2>Проверка сочетания</h2>
         {#each checks as check (check.id)}
-          <p>
-            <strong class={check.level === "ok" ? "ok" : check.level}>{check.title}: {LEVEL_LABEL[check.level]}</strong><br />
-            <span class="muted">{check.text}</span>
-          </p>
+          {#if check.level === "ok"}
+            <p>
+              <strong class="ok">{check.title}: {LEVEL_LABEL[check.level]}</strong><br />
+              <span class="muted">{check.text}</span>
+            </p>
+          {:else}
+            <button class="check" onclick={() => (explaining = check.id)}>
+              <strong class={check.level}>{check.title}: {LEVEL_LABEL[check.level]}</strong><br />
+              <span class="muted">{check.text}</span>
+              <span class="more">Почему и как исправить</span>
+            </button>
+          {/if}
         {/each}
         <p class="small">Это подсказки по правилам, решаете вы.</p>
       </div>
     {/if}
   </div>
+
+  {#if checked && explanation}
+    <div class="overlay" role="presentation" onclick={() => (explaining = null)}>
+      <div
+        class="sheet"
+        role="dialog"
+        aria-modal="true"
+        aria-label={checked.title}
+        tabindex="-1"
+        onclick={(event) => event.stopPropagation()}
+        onkeydown={(event) => event.key === "Escape" && (explaining = null)}
+      >
+        <h2>{checked.title}: {LEVEL_LABEL[checked.level]}</h2>
+        <p>{explanation.why}</p>
+        {#each explanation.culprits as index (index)}
+          {@const entry = live[index]}
+          {#if entry}
+            <div class="row">
+              <span class="swatch" style={`background:${entry.card.hex}`}></span>
+              <span><strong>{ROLE_LABEL[entry.item.role]}</strong><br /><span class="small">{entry.card.title}</span></span>
+              <span></span>
+            </div>
+          {/if}
+        {/each}
+        <p class="muted">{explanation.advice}</p>
+
+        {#if fixes.length}
+          <h2>Что можно заменить</h2>
+          {#each fixes as fix, n (n)}
+            {@const entry = live[fix.index]}
+            {#if entry}
+              <div class="option">
+                <div class="change">
+                  <span class="chipbox"><i style={`background:${entry.card.hex}`}></i><span class="small">было</span></span>
+                  <span class="chipbox"><i style={`background:${labToHex(fix.lab)}`}></i><span class="small">стало</span></span>
+                </div>
+                <p><strong>{ROLE_LABEL[entry.item.role]}: {fix.change}</strong></p>
+                <p class="small break">
+                  {entry.card.title} · {labToHex(fix.lab)} · Lab {fix.lab.L} / {signed(fix.lab.a)} / {signed(fix.lab.b)}
+                  {#if !fix.full}<br />Только первый шаг: одной заменой замечание не снять.{/if}
+                </p>
+                <button class="btn" onclick={() => tryFix(fix)}>Посмотреть в комнате</button>
+              </div>
+            {/if}
+          {/each}
+        {/if}
+        <button class="btn quiet" onclick={() => (explaining = null)}>Закрыть, оставить как есть</button>
+      </div>
+    </div>
+  {/if}
 
   {#if picking && cards.length}
     <CardPicker

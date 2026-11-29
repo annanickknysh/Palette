@@ -13,7 +13,7 @@
   import NumberInput from "../components/NumberInput.svelte";
   import RoomScheme from "../components/RoomScheme.svelte";
   import { uid, type StoredCard } from "../lib/db";
-  import { addRoomItems, cardById, cardsOf, deleteRoomItem, go, roomsOf, saveCard, store } from "../lib/state.svelte";
+  import { addRoomItems, cardById, cardsOf, deleteRoomItem, draft, go, roomsOf, saveCard, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
   import { ROLE_LABEL, ROLE_SHARE, signed } from "../lib/format";
 
@@ -26,14 +26,20 @@
   const apartmentId = first?.apartmentId ?? store.rooms.find((r) => r.id === fromRoom)?.apartmentId ?? store.currentApartmentId;
   const firstRole: Role = first ? guessRole(first.title, first.itemType) : "pillow";
 
+  /** Замена, пришедшая из проверки комнаты: берём один раз. */
+  const incoming = draft.next && draft.next.roomId === fromRoom ? draft.next : null;
+  draft.next = null;
+
   let chosenId = $state(first?.id ?? "");
-  let L = $state("");
-  let a = $state("");
-  let b = $state("");
+  let L = $state(incoming ? String(incoming.lab.L) : "");
+  let a = $state(incoming ? String(incoming.lab.a) : "");
+  let b = $state(incoming ? String(incoming.lab.b) : "");
+  /** Какой именно элемент меняем, если их несколько с одной ролью. */
+  let targetId = $state(incoming?.itemId ?? "");
   let roomId = $state(fromRoom ?? first?.roomId ?? roomsOf(apartmentId)[0]?.id ?? "");
-  let role = $state<Role>(firstRole);
-  let replace = $state(REPLACED_BY_DEFAULT.includes(firstRole));
-  let shown = $state(false);
+  let role = $state<Role>(incoming?.role ?? firstRole);
+  let replace = $state(incoming ? true : REPLACED_BY_DEFAULT.includes(firstRole));
+  let shown = $state(Boolean(incoming));
   let title = $state("");
   let picking = $state(false);
   let confirming = $state(false);
@@ -63,7 +69,9 @@
     }),
   );
   const sameRole = $derived(items.filter((item) => item.role === role));
-  const replaced = $derived(replace ? sameRole : []);
+  const replaced = $derived(
+    !replace ? [] : sameRole.some((item) => item.id === targetId) ? sameRole.filter((item) => item.id === targetId) : sameRole,
+  );
   /** Остальное в комнате; сам примеряемый цвет с собой не сравниваем. */
   const remaining = $derived(
     items.filter((item) => !replaced.includes(item) && !(item.cardId === chosenId && item.role === role)),
@@ -105,7 +113,7 @@
   );
 
   /** Подобранный цвет — расчёт, а не замер: помним это и откуда пришли. */
-  let picked = $state("");
+  let picked = $state(incoming ? `${incoming.lab.L}|${incoming.lab.a}|${incoming.lab.b}` : "");
   let original = $state<{ chosenId: string; L: string; a: string; b: string } | null>(null);
   const suggested = $derived(!chosenId && picked !== "" && picked === `${L}|${a}|${b}`);
 
@@ -137,6 +145,7 @@
   }
 
   function pickRole(next: Role): void {
+    targetId = "";
     role = next;
     replace = REPLACED_BY_DEFAULT.includes(next);
   }
@@ -155,6 +164,7 @@
     chosenId = "";
     original = null;
     picked = "";
+    targetId = "";
     L = a = b = title = "";
     window.scrollTo(0, 0);
   }
@@ -241,7 +251,7 @@
     <button
       class="btn icon-btn"
       aria-label="Назад"
-      onclick={() => (shown ? (shown = false) : window.history.back())}
+      onclick={() => (shown && !incoming ? (shown = false) : window.history.back())}
     >
       <Icon name="back" />
     </button>
@@ -317,7 +327,7 @@
     {#if suggested}
       <div class="note">
         Этот цвет подобран приложением, а не измерен: {hex}, Lab {L} / {signed(Number(a))} / {signed(Number(b))}.
-        <button class="btn quiet" onclick={restore}>Вернуть мой цвет</button>
+        {#if original}<button class="btn quiet" onclick={restore}>Вернуть мой цвет</button>{/if}
       </div>
     {/if}
 
