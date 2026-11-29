@@ -95,7 +95,9 @@ export interface Apartment {
   createdAt: string;
 }
 
-export type Role = "walls" | "floor" | "ceiling" | "furniture" | "textile" | "accent";
+export type Role =
+  | "walls" | "floor" | "ceiling" | "furniture" | "textile" | "accent"
+  | "pillow" | "throw" | "rug" | "picture" | "wardrobe" | "lamp" | "shelf" | "vase";
 
 /** Элемент комнаты: роль, цвет и доля площади в процентах (сумма нормируется к 100). */
 export interface RoomElement {

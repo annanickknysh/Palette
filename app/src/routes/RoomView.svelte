@@ -2,7 +2,7 @@
   import CardPicker from "../components/CardPicker.svelte";
   import RoomScheme from "../components/RoomScheme.svelte";
   import Icon from "../components/Icon.svelte";
-  import { checkCompatibility, normalizeShares, type Role, type RuleColor } from "@palette/core";
+  import { checkCompatibility, guessRole, normalizeShares, type Role, type RuleColor } from "@palette/core";
   import Modal from "../components/Modal.svelte";
   import { addRoomItems, cardById, deleteRoomItem, go, setRole, setShare, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
@@ -44,8 +44,8 @@
   async function add(cardIds: string[]): Promise<void> {
     closePicker();
     const chosen = cardIds.flatMap((cardId): Array<{ cardId: string; role: Role }> => {
-      const type = cardById(cardId)?.itemType;
-      return type ? [{ cardId, role: type === "decor" ? "accent" : type }] : [];
+      const card = cardById(cardId);
+      return card ? [{ cardId, role: guessRole(card.title, card.itemType) }] : [];
     });
     await addRoomItems(
       chosen.map(({ cardId, role }) => {
@@ -85,7 +85,10 @@
           <button class="btn block" onclick={() => go("new")}>Новый замер</button>
         </div>
       {:else}
-        <button class="btn primary block" onclick={() => (picking = true)}>Добавить цвета</button>
+        <div class="cols2">
+          <button class="btn primary" onclick={() => (picking = true)}>Добавить цвета</button>
+          <button class="btn" onclick={() => go(`try/-/${id}`)}>Примерить</button>
+        </div>
       {/if}
     {:else}
       <div class="segment" role="group" aria-label="Вид комнаты">
@@ -109,7 +112,10 @@
           <button class="btn block" onclick={() => go("new")}>Новый замер</button>
         </div>
       {:else}
-        <button class="btn primary block" onclick={() => (picking = true)}>Добавить цвета</button>
+        <div class="cols2">
+          <button class="btn primary" onclick={() => (picking = true)}>Добавить цвета</button>
+          <button class="btn" onclick={() => go(`try/-/${id}`)}>Примерить</button>
+        </div>
       {/if}
 
       <div class="card">

@@ -10,6 +10,7 @@
   import RoomView from "./routes/RoomView.svelte";
   import RoomsList from "./routes/RoomsList.svelte";
   import DeviceImport from "./routes/DeviceImport.svelte";
+  import TryOn from "./routes/TryOn.svelte";
   import DataView from "./routes/DataView.svelte";
 
   let route = $state(parseRoute());
@@ -45,6 +46,8 @@
       <RoomsList />
     {:else if route.name === "room" && route.id}
       <RoomView id={route.id} addCardId={route.sub} />
+    {:else if route.name === "try"}
+      <TryOn cardId={route.id} fromRoom={route.sub} />
     {:else if route.name === "import"}
       <DeviceImport />
     {:else if route.name === "data"}
