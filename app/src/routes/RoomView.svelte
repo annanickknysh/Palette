@@ -1,9 +1,10 @@
 <script lang="ts">
+  import CardPicker from "../components/CardPicker.svelte";
   import RoomScheme from "../components/RoomScheme.svelte";
   import Icon from "../components/Icon.svelte";
   import { checkCompatibility, normalizeShares, type Role, type RuleColor } from "@palette/core";
   import Modal from "../components/Modal.svelte";
-  import { addRoomItem, cardById, deleteRoomItem, go, setShare, store } from "../lib/state.svelte";
+  import { addRoomItems, cardById, deleteRoomItem, go, setRole, setShare, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
   import { LEVEL_LABEL, ROLE_LABEL, ROLE_SHARE } from "../lib/format";
 
@@ -13,10 +14,9 @@
   const items = $derived(store.roomItems.filter((item) => item.roomId === id));
   const cards = $derived(store.cards.filter((c) => c.apartmentId === room?.apartmentId));
 
-  let cardId = $state(addCardId ?? "");
-  const preset = cardById(addCardId ?? "")?.itemType;
-  let role = $state<Role>(preset ? (preset === "decor" ? "accent" : preset) : "walls");
-  let share = $state(String(ROLE_SHARE[preset ? (preset === "decor" ? "accent" : preset) : "walls"]));
+  let picking = $state(Boolean(addCardId));
+  /** Цвет, с которым пришли из карточки: отмечаем только при первом открытии. */
+  let preselected = $state(addCardId);
   let removing = $state<string | null>(null);
   let opened = $state<string | null>(null);
   let view = $state<"scheme" | "stripes">("scheme");
@@ -31,8 +31,6 @@
   );
 
   const checks = $derived(checkCompatibility(colors, items.map((i) => i.share)));
-  const chosen = $derived(cardById(cardId));
-
   const parts = $derived(
     items.flatMap((item) => {
       const card = cardById(item.cardId);
@@ -40,25 +38,27 @@
     }),
   );
 
-  /** Роль и долю подсказываем по типу предмета в карточке. */
-  function suggestRole(): void {
-    const type = cardById(cardId)?.itemType;
-    if (!type) return;
-    role = type === "decor" ? "accent" : type;
-    share = String(ROLE_SHARE[role]);
-  }
-
   const step = (id: string, value: number): Promise<void> => setShare(id, Math.max(1, Math.min(100, value)));
 
-  async function add(): Promise<void> {
-    const value = Number(share.replace(",", "."));
-    if (!cardId || !Number.isFinite(value) || value <= 0) {
-      toast("Выберите цвет и долю больше нуля", "warn");
-      return;
-    }
-    await addRoomItem({ roomId: id, role, cardId, share: value });
+  /** Роль берём из типа предмета в карточке; вес роли делится между выбранными цветами. */
+  async function add(cardIds: string[]): Promise<void> {
+    closePicker();
+    const chosen = cardIds.flatMap((cardId): Array<{ cardId: string; role: Role }> => {
+      const type = cardById(cardId)?.itemType;
+      return type ? [{ cardId, role: type === "decor" ? "accent" : type }] : [];
+    });
+    await addRoomItems(
+      chosen.map(({ cardId, role }) => {
+        const same = chosen.filter((other) => other.role === role).length;
+        return { roomId: id, role, cardId, share: Math.max(1, Math.round(ROLE_SHARE[role] / same)) };
+      }),
+    );
     toast("Добавлено в комнату");
-    cardId = "";
+  }
+
+  function closePicker(): void {
+    picking = false;
+    preselected = undefined;
   }
 
   async function remove(): Promise<void> {
@@ -79,6 +79,14 @@
 
     {#if items.length === 0}
       <div class="empty">Пока пусто. Добавьте цвета: стены, пол, мебель, акцент.</div>
+      {#if cards.length === 0}
+        <div class="card">
+          <p class="muted">Сначала запишите хотя бы один замер.</p>
+          <button class="btn block" onclick={() => go("new")}>Новый замер</button>
+        </div>
+      {:else}
+        <button class="btn primary block" onclick={() => (picking = true)}>Добавить цвета</button>
+      {/if}
     {:else}
       <div class="segment" role="group" aria-label="Вид комнаты">
         <button aria-pressed={view === "scheme"} onclick={() => (view = "scheme")}>Схема</button>
@@ -93,6 +101,15 @@
             <div style={`flex-grow:${normalized.values[index]};background:${cardById(item.cardId)?.hex ?? "#ccc"}`}></div>
           {/each}
         </div>
+      {/if}
+
+      {#if cards.length === 0}
+        <div class="card">
+          <p class="muted">Сначала запишите хотя бы один замер.</p>
+          <button class="btn block" onclick={() => go("new")}>Новый замер</button>
+        </div>
+      {:else}
+        <button class="btn primary block" onclick={() => (picking = true)}>Добавить цвета</button>
       {/if}
 
       <div class="card">
@@ -112,6 +129,18 @@
               <span class="end small">{opened === item.id ? "Свернуть" : "Изменить"}</span>
             </button>
             {#if opened === item.id}
+              <div class="field">
+                <label for={`role-${item.id}`}>Роль</label>
+                <select
+                  id={`role-${item.id}`}
+                  value={item.role}
+                  onchange={(event) => setRole(item.id, event.currentTarget.value as Role)}
+                >
+                  {#each Object.entries(ROLE_LABEL) as [key, label] (key)}
+                    <option value={key}>{label}</option>
+                  {/each}
+                </select>
+              </div>
               <p class="small">Вес элемента: {item.share}</p>
               <div class="stepper">
                 <button class="btn" aria-label="Меньше" onclick={() => step(item.id, item.share - 1)}>−</button>
@@ -145,43 +174,19 @@
         <p class="small">Это подсказки по правилам, решаете вы.</p>
       </div>
     {/if}
-
-    <div class="card">
-      <h2>Добавить элемент</h2>
-      {#if cards.length === 0}
-        <p class="muted">Сначала запишите хотя бы один замер.</p>
-        <button class="btn block" onclick={() => go("new")}>Новый замер</button>
-      {:else}
-        <div class="field">
-          <label for="card">Цвет</label>
-          <div class="row">
-            <span class="swatch" style={chosen ? `background:${chosen.hex}` : ""}></span>
-            <select id="card" bind:value={cardId} onchange={suggestRole} style="grid-column: 2 / -1">
-              <option value="">Выберите карточку</option>
-              {#each cards as card (card.id)}
-                <option value={card.id}>{card.title}</option>
-              {/each}
-            </select>
-          </div>
-        </div>
-        <div class="cols2">
-          <div class="field">
-            <label for="role">Роль</label>
-            <select id="role" bind:value={role} onchange={() => (share = String(ROLE_SHARE[role]))}>
-              {#each Object.entries(ROLE_LABEL) as [key, label] (key)}
-                <option value={key}>{label}</option>
-              {/each}
-            </select>
-          </div>
-          <div class="field">
-            <label for="share">Доля, %</label>
-            <input id="share" inputmode="decimal" bind:value={share} />
-          </div>
-        </div>
-        <button class="btn primary block" onclick={add}>Добавить в комнату</button>
-      {/if}
-    </div>
   </div>
+
+  {#if picking && cards.length}
+    <CardPicker
+      {cards}
+      roomId={id}
+      roomName={room.name}
+      used={items.map((item) => item.cardId)}
+      {preselected}
+      onadd={add}
+      onclose={closePicker}
+    />
+  {/if}
 
   <Modal
     open={removing !== null}

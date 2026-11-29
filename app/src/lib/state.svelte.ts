@@ -123,8 +123,17 @@ export async function addRoom(apartmentId: string, name: string): Promise<Room> 
   return room;
 }
 
-export async function addRoomItem(item: Omit<RoomItem, "id">): Promise<void> {
-  await put("roomItems", { ...item, id: uid() });
+/** Несколько элементов за раз: одна перезагрузка и один счётчик изменений. */
+export async function addRoomItems(items: Omit<RoomItem, "id">[]): Promise<void> {
+  for (const item of items) await put("roomItems", { ...item, id: uid() });
+  await markChanged(items.length);
+  await reload();
+}
+
+export async function setRole(id: string, role: RoomItem["role"]): Promise<void> {
+  const item = store.roomItems.find((i) => i.id === id);
+  if (!item) return;
+  await put("roomItems", { ...$state.snapshot(item), role });
   await markChanged();
   await reload();
 }
