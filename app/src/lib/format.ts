@@ -15,6 +15,7 @@ export const MATERIAL_LABEL: Record<Material, string> = {
   wood: "Дерево",
   fabric: "Ткань",
   ceramic: "Керамика",
+  other: "Другое",
 };
 
 export const FINISH_LABEL: Record<Finish, string> = {

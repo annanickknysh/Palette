@@ -7,6 +7,7 @@
     labToLch,
     lrvFromLab,
     makeCover,
+    sameLab,
     withPhotos,
     type Photo,
   } from "@palette/core";
@@ -114,6 +115,8 @@
         observer,
         device: device.trim() || undefined,
         note: card?.note,
+        // Спектр и происхождение верны, только пока числа не меняли.
+        ...(card && sameLab(card.lab, lab) ? { source: card.source, spectrum: card.spectrum && $state.snapshot(card.spectrum) } : {}),
         favorite: card?.favorite,
         createdAt: card?.createdAt ?? now,
         updatedAt: now,

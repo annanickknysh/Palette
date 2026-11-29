@@ -238,3 +238,7 @@ code { overflow-wrap: anywhere; }
 
 .overlay { position: fixed; inset: 0; display: flex; align-items: flex-end; justify-content: center; padding: 12px; background: rgba(0, 0, 0, 0.45); z-index: 40; }
 .sheet { width: 100%; max-width: 480px; max-height: 85vh; overflow-y: auto; display: flex; flex-direction: column; gap: 16px; padding: 24px; margin-bottom: env(safe-area-inset-bottom); border-radius: 18px; background: var(--surface); }
+
+.pick { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 12px; align-items: center; }
+.pick input[type="checkbox"] { width: 22px; height: 22px; margin: 11px; accent-color: var(--accent); }
+.group-title { margin-top: 8px; }
