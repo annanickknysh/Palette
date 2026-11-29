@@ -14,6 +14,22 @@
 | `src/rules/compat.ts` | Четыре проверки сочетаемости + нормировка долей |
 | `src/model/types.ts` | Модель: квартира → комната → карточка → замеры |
 
+## Приложение
+
+`app/` — PWA на Svelte 5 + Vite: экраны «Мои цвета», карточка, новый замер,
+пипетка, комнаты, данные. Работает офлайн, ставится на домашний экран.
+
+```bash
+npm ci && npm run build          # ядро → dist
+cd app && npm ci
+npm run dev                      # http://localhost:5173
+npm run build && npm run preview  # прод-сборка
+```
+
+Публикация: `.github/workflows/deploy.yml` собирает ядро и приложение и
+выкладывает `app/dist` на GitHub Pages. В настройках репозитория нужно один раз
+включить Pages с источником «GitHub Actions».
+
 ## Команды
 
 ```bash
