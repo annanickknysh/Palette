@@ -242,3 +242,17 @@ code { overflow-wrap: anywhere; }
 .pick { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 12px; align-items: center; }
 .pick input[type="checkbox"] { width: 22px; height: 22px; margin: 11px; accent-color: var(--accent); }
 .group-title { margin-top: 8px; }
+
+/* Схема комнаты */
+.scheme { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.scheme svg { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--surface); }
+.scheme .edge { fill: none; stroke: rgba(0, 0, 0, 0.16); stroke-width: 1; }
+.scheme .window { fill: #fff; stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
+.scheme .empty-part { fill: #fafafa; stroke: #a8a8a8; stroke-width: 1; stroke-dasharray: 4 4; }
+.scheme .empty-part.solid { fill: #ececec; }
+
+/* Доли: ползунок открывается по нажатию и не мешает листать */
+input[type="range"] { touch-action: pan-y; }
+.share { display: flex; flex-direction: column; gap: 8px; }
+.share .stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
+.share .stepper .btn { padding: 0; font-size: 20px; }

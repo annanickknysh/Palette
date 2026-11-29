@@ -1,4 +1,5 @@
 <script lang="ts">
+  import RoomScheme from "../components/RoomScheme.svelte";
   import Icon from "../components/Icon.svelte";
   import { checkCompatibility, normalizeShares, type Role, type RuleColor } from "@palette/core";
   import Modal from "../components/Modal.svelte";
@@ -12,10 +13,13 @@
   const items = $derived(store.roomItems.filter((item) => item.roomId === id));
   const cards = $derived(store.cards.filter((c) => c.apartmentId === room?.apartmentId));
 
-  let role = $state<Role>("walls");
   let cardId = $state(addCardId ?? "");
-  let share = $state(String(ROLE_SHARE.walls));
+  const preset = cardById(addCardId ?? "")?.itemType;
+  let role = $state<Role>(preset ? (preset === "decor" ? "accent" : preset) : "walls");
+  let share = $state(String(ROLE_SHARE[preset ? (preset === "decor" ? "accent" : preset) : "walls"]));
   let removing = $state<string | null>(null);
+  let opened = $state<string | null>(null);
+  let view = $state<"scheme" | "stripes">("scheme");
 
   const normalized = $derived(normalizeShares(items.map((i) => i.share)));
 
@@ -28,6 +32,23 @@
 
   const checks = $derived(checkCompatibility(colors, items.map((i) => i.share)));
   const chosen = $derived(cardById(cardId));
+
+  const parts = $derived(
+    items.flatMap((item) => {
+      const card = cardById(item.cardId);
+      return card ? [{ role: item.role, color: card.hex, share: item.share }] : [];
+    }),
+  );
+
+  /** Роль и долю подсказываем по типу предмета в карточке. */
+  function suggestRole(): void {
+    const type = cardById(cardId)?.itemType;
+    if (!type) return;
+    role = type === "decor" ? "accent" : type;
+    share = String(ROLE_SHARE[role]);
+  }
+
+  const step = (id: string, value: number): Promise<void> => setShare(id, Math.max(1, Math.min(100, value)));
 
   async function add(): Promise<void> {
     const value = Number(share.replace(",", "."));
@@ -59,32 +80,53 @@
     {#if items.length === 0}
       <div class="empty">Пока пусто. Добавьте цвета: стены, пол, мебель, акцент.</div>
     {:else}
-      <div class="stripe" role="img" aria-label="Цвета комнаты в пропорциях площади">
-        {#each items as item, index (item.id)}
-          <div style={`flex-grow:${normalized.values[index]};background:${cardById(item.cardId)?.hex ?? "#ccc"}`}></div>
-        {/each}
+      <div class="segment" role="group" aria-label="Вид комнаты">
+        <button aria-pressed={view === "scheme"} onclick={() => (view = "scheme")}>Схема</button>
+        <button aria-pressed={view === "stripes"} onclick={() => (view = "stripes")}>Пропорции</button>
       </div>
+
+      {#if view === "scheme"}
+        <RoomScheme {parts} />
+      {:else}
+        <div class="stripe" role="img" aria-label="Цвета комнаты в пропорциях долей">
+          {#each items as item, index (item.id)}
+            <div style={`flex-grow:${normalized.values[index]};background:${cardById(item.cardId)?.hex ?? "#ccc"}`}></div>
+          {/each}
+        </div>
+      {/if}
 
       <div class="card">
         {#each items as item, index (item.id)}
           {@const card = cardById(item.cardId)}
-          <div>
-            <div class="row">
+          <div class="share">
+            <button
+              class="row"
+              aria-expanded={opened === item.id}
+              onclick={() => (opened = opened === item.id ? null : item.id)}
+            >
               <span class="swatch" style={`background:${card?.hex ?? "#ccc"}`}></span>
               <span>
                 <strong>{ROLE_LABEL[item.role]}</strong> · {Math.round(normalized.values[index] ?? 0)}%<br />
                 <span class="small">{card?.title ?? "карточка удалена"}</span>
               </span>
-              <button class="btn icon-btn" aria-label={`Убрать: ${ROLE_LABEL[item.role]}`} onclick={() => (removing = item.id)}><Icon name="close" /></button>
-            </div>
-            <input
-              type="range"
-              min="1"
-              max="100"
-              value={item.share}
-              aria-label={`Доля: ${ROLE_LABEL[item.role]}`}
-              onchange={(event) => setShare(item.id, Number(event.currentTarget.value))}
-            />
+              <span class="end small">{opened === item.id ? "Свернуть" : "Изменить"}</span>
+            </button>
+            {#if opened === item.id}
+              <p class="small">Вес элемента: {item.share}</p>
+              <div class="stepper">
+                <button class="btn" aria-label="Меньше" onclick={() => step(item.id, item.share - 1)}>−</button>
+                <input
+                  type="range"
+                  min="1"
+                  max="100"
+                  value={item.share}
+                  aria-label={`Доля: ${ROLE_LABEL[item.role]}`}
+                  onchange={(event) => step(item.id, Number(event.currentTarget.value))}
+                />
+                <button class="btn" aria-label="Больше" onclick={() => step(item.id, item.share + 1)}>+</button>
+              </div>
+              <button class="btn danger" onclick={() => (removing = item.id)}>Убрать из комнаты</button>
+            {/if}
           </div>
         {/each}
         {#if normalized.adjusted}
@@ -114,7 +156,7 @@
           <label for="card">Цвет</label>
           <div class="row">
             <span class="swatch" style={chosen ? `background:${chosen.hex}` : ""}></span>
-            <select id="card" bind:value={cardId} style="grid-column: 2 / -1">
+            <select id="card" bind:value={cardId} onchange={suggestRole} style="grid-column: 2 / -1">
               <option value="">Выберите карточку</option>
               {#each cards as card (card.id)}
                 <option value={card.id}>{card.title}</option>
