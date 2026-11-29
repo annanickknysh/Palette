@@ -256,3 +256,15 @@ input[type="range"] { touch-action: pan-y; }
 .share { display: flex; flex-direction: column; gap: 8px; }
 .share .stepper { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 8px; align-items: center; }
 .share .stepper .btn { padding: 0; font-size: 20px; }
+
+/* Выбор цветов для комнаты: список прокручивается, кнопки всегда на месте */
+.sheet.picker { height: 85vh; height: 85dvh; overflow: hidden; gap: 12px; padding: 20px 16px 16px; }
+.picker > * { flex: 0 0 auto; }
+.picker > .picker-list { flex: 1 1 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 10px; align-content: start; padding: 2px; }
+.picker-list .empty { grid-column: 1 / -1; }
+.choice { display: flex; flex-direction: column; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; text-align: left; }
+.chip { position: relative; display: block; height: 72px; border-radius: var(--radius-s); border: 1px solid rgba(0, 0, 0, 0.12); }
+.choice[aria-pressed="true"] .chip { box-shadow: 0 0 0 2px var(--surface) inset, 0 0 0 2px var(--accent); }
+.mark { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; border: 1px solid #fff; }
+.choice .name { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
+.picker .cols2 .btn { padding: 8px 6px; white-space: nowrap; }
