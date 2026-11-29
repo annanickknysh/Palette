@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import { checkCompatibility, normalizeShares, type Role, type RuleColor } from "@palette/core";
   import Modal from "../components/Modal.svelte";
   import { addRoomItem, cardById, deleteRoomItem, go, setShare, store } from "../lib/state.svelte";
@@ -51,7 +52,7 @@
 {:else}
   <div class="screen">
     <div class="topbar">
-      <button class="btn icon-btn" aria-label="Назад" onclick={() => go("rooms")}>←</button>
+      <button class="btn icon-btn" aria-label="Назад" onclick={() => go("rooms")}><Icon name="back" /></button>
       <h1>{room.name}</h1>
     </div>
 
@@ -74,7 +75,7 @@
                 <strong>{ROLE_LABEL[item.role]}</strong> · {Math.round(normalized.values[index] ?? 0)}%<br />
                 <span class="small">{card?.title ?? "карточка удалена"}</span>
               </span>
-              <button class="btn icon-btn" aria-label={`Убрать: ${ROLE_LABEL[item.role]}`} onclick={() => (removing = item.id)}>✕</button>
+              <button class="btn icon-btn" aria-label={`Убрать: ${ROLE_LABEL[item.role]}`} onclick={() => (removing = item.id)}><Icon name="close" /></button>
             </div>
             <input
               type="range"

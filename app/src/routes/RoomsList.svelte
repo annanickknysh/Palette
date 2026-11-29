@@ -1,4 +1,5 @@
 <script lang="ts">
+  import Icon from "../components/Icon.svelte";
   import { addApartment, addRoom, cardById, go, roomsOf, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
   import { plural } from "../lib/format";
@@ -48,7 +49,7 @@
     <button class="list-button" onclick={() => go(`room/${room.id}`)}>
       <span>
         <strong>{room.name}</strong>
-        <span class="muted">{plural(cardsIn(room.id), "цвет", "цвета", "цветов")} ›</span>
+        <span class="muted">{plural(cardsIn(room.id), "цвет", "цвета", "цветов")} <Icon name="next" size={14} /></span>
       </span>
       <span class="ministripe">
         {#each itemsOf(room.id) as item (item.id)}

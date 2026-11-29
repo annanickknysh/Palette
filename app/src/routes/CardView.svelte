@@ -1,7 +1,20 @@
 <script lang="ts">
-  import { deltaE2000, findNearest, inGamut, labToHex, labToLch, qualityText } from "@palette/core";
+  import Icon from "../components/Icon.svelte";
+  import {
+    deltaE2000,
+    findNearest,
+    getPhotos,
+    inGamut,
+    labToHex,
+    labToLch,
+    makeCover,
+    qualityText,
+    withPhotos,
+  } from "@palette/core";
+  import ColorPhoto from "../components/ColorPhoto.svelte";
   import Modal from "../components/Modal.svelte";
-  import { cardById, deleteCard, go, roomsOf, store } from "../lib/state.svelte";
+  import { cardById, deleteCard, go, roomItemsElsewhere, roomsOf, saveCard, store } from "../lib/state.svelte";
+  import { readPhoto } from "../lib/image";
   import { toast } from "../lib/toast.svelte";
   import { FINISH_LABEL, ITEM_LABEL, MATERIAL_LABEL, SYSTEM_LABEL, formatDate, signed } from "../lib/format";
 
@@ -13,6 +26,53 @@
   const lch = $derived(card ? labToLch(card.lab) : null);
   let confirmOpen = $state(false);
   let targetRoom = $state(cardById(id)?.roomId ?? "");
+
+  const photos = $derived(card ? getPhotos(card) : []);
+  const apartment = $derived(store.apartments.find((a) => a.id === card?.apartmentId));
+
+  let moving = $state(false);
+  let toApartment = $state("");
+  let toRoom = $state("");
+  const leaves = $derived(card && toApartment ? roomItemsElsewhere(card.id, toApartment).length : 0);
+
+  function openMove(): void {
+    if (!card) return;
+    toApartment = card.apartmentId;
+    toRoom = card.roomId ?? "";
+    moving = true;
+  }
+
+  async function move(): Promise<void> {
+    if (!card) return;
+    moving = false;
+    targetRoom = toRoom;
+    await saveCard({ ...card, apartmentId: toApartment, roomId: toRoom || undefined, updatedAt: new Date().toISOString() });
+    store.currentApartmentId = toApartment;
+    toast("Карточка перенесена");
+  }
+
+  async function setPhotos(next: ReturnType<typeof getPhotos>): Promise<void> {
+    if (!card) return;
+    try {
+      await saveCard({ ...withPhotos(card, next), updatedAt: new Date().toISOString() });
+    } catch (error) {
+      toast(`Не сохранилось: ${(error as Error).message}`, "warn");
+    }
+  }
+
+  async function addPhotos(event: Event): Promise<void> {
+    const input = event.currentTarget as HTMLInputElement;
+    const files = Array.from(input.files ?? []);
+    input.value = "";
+    if (!files.length) return;
+    try {
+      const added = [];
+      for (const file of files) added.push({ src: await readPhoto(file) });
+      await setPhotos([...photos, ...added]);
+    } catch (error) {
+      toast((error as Error).message, "warn");
+    }
+  }
 
   const matches = $derived(
     (["AnnaN", "AnnaT", "AnnaD"] as const).map((system) => ({
@@ -46,24 +106,31 @@
 {:else}
   <div class="screen">
     <div class="topbar">
-      <button class="btn icon-btn" aria-label="Назад" onclick={() => go("colors")}>←</button>
+      <button class="btn icon-btn" aria-label="Назад" onclick={() => go("colors")}><Icon name="back" /></button>
       <h1>{card.title}</h1>
-      <button class="btn icon-btn" aria-label="Изменить" onclick={() => go(`card/${card.id}/edit`)}>✎</button>
+      <button class="btn icon-btn" aria-label="Изменить" onclick={() => go(`card/${card.id}/edit`)}><Icon name="edit" /></button>
     </div>
 
-    <div class="hero" style={`background:${card.hex}`}></div>
+    <div class="hero-swap">
+      <ColorPhoto color={card.hex} photo={card.photo} label={card.title} />
+    </div>
 
     <p class="muted break">
-      {card.measuredWhat || "Место не указано"} · {room?.name ?? "без комнаты"}<br />
+      {card.measuredWhat || "Место не указано"}<br />
       {ITEM_LABEL[card.itemType]}, {MATERIAL_LABEL[card.material].toLowerCase()}, {FINISH_LABEL[card.finish].toLowerCase()}
     </p>
+
+    <button class="place" onclick={openMove}>
+      <span>{apartment?.name ?? "Квартира"} · {room?.name ?? "без комнаты"}</span>
+      <span class="small">Перенести</span>
+    </button>
 
     <div class="card">
       <dl class="values">
         <div><dt>HEX</dt><dd>{card.hex}</dd></div>
         <div><dt>LRV (расчётный)</dt><dd>{Math.round(card.lrv)}</dd></div>
-        <div><dt>Lab с прибора</dt><dd>{card.lab.L.toFixed(1)} / {signed(card.lab.a)} / {signed(card.lab.b)}</dd></div>
-        <div><dt>LCh</dt><dd>{lch.L.toFixed(1)} / {lch.C.toFixed(1)} / {Math.round(lch.h)}°</dd></div>
+        <div class="wide"><dt>Lab с прибора</dt><dd>{card.lab.L.toFixed(1)} / {signed(card.lab.a)} / {signed(card.lab.b)}</dd></div>
+        <div class="wide"><dt>LCh</dt><dd>{lch.L.toFixed(1)} / {lch.C.toFixed(1)} / {Math.round(lch.h)}°</dd></div>
       </dl>
       <p class="small">
         Замер: {card.illuminant === "unknown" ? "освещение неизвестно" : card.illuminant},
@@ -112,13 +179,23 @@
 
     <div class="card">
       <h2>Фото</h2>
-      {#if card.photo}
-        <img class="photo" src={card.photo} alt="Фото замера" />
-        <button class="btn block" onclick={() => go(`pipette/${card.id}`)}>Пипетка: поправить цвет фото</button>
-      {:else}
-        <p class="muted">Фото нет. С фото можно будет поправить его цвет по замеру.</p>
-        <button class="btn block" onclick={() => go(`card/${card.id}/edit`)}>Добавить фото</button>
-      {/if}
+      {#each photos as photo, index (index)}
+        <div class="shot">
+          <img class="photo" src={photo.src} alt={`Фото ${index + 1}`} loading="lazy" />
+          <div class="cols2">
+            <button class="btn" onclick={() => go(`pipette/${card.id}/${index}`)}><Icon name="drop" size={18} />Пипетка</button>
+            {#if index === 0}
+              <span class="small" style="align-self:center;text-align:center">{photos.length > 1 ? "На карточке" : ""}</span>
+            {:else}
+              <button class="btn quiet" onclick={() => setPhotos(makeCover(photos, index))}>На карточку</button>
+            {/if}
+          </div>
+        </div>
+      {/each}
+      <label class="btn block file-btn">
+        <Icon name="plus" size={18} />Добавить фото
+        <input type="file" accept="image/*" multiple onchange={addPhotos} />
+      </label>
     </div>
 
     <div class="card">
@@ -141,6 +218,41 @@
     <button class="btn primary block" onclick={() => go(`new/${card.id}`)}>Ещё замер этого предмета</button>
     <button class="btn danger block" onclick={() => (confirmOpen = true)}>Удалить карточку</button>
   </div>
+
+  {#if moving}
+    <div class="overlay">
+      <div class="sheet" role="dialog" aria-modal="true" aria-label="Перенести карточку">
+        <h2>Перенести карточку</h2>
+        <div class="field">
+          <label for="to-apartment">Квартира</label>
+          <select id="to-apartment" bind:value={toApartment} onchange={() => (toRoom = "")}>
+            {#each store.apartments as item (item.id)}
+              <option value={item.id}>{item.name}</option>
+            {/each}
+          </select>
+        </div>
+        <div class="field">
+          <label for="to-room">Комната</label>
+          <select id="to-room" bind:value={toRoom}>
+            <option value="">Без комнаты</option>
+            {#each roomsOf(toApartment) as item (item.id)}
+              <option value={item.id}>{item.name}</option>
+            {/each}
+          </select>
+        </div>
+        {#if store.apartments.length < 2}
+          <p class="small">Другую квартиру или дачу можно добавить на вкладке «Комнаты».</p>
+        {/if}
+        {#if leaves}
+          <p class="note warn">Из комнат прежней квартиры этот цвет уберётся.</p>
+        {/if}
+        <div class="cols2">
+          <button class="btn" onclick={() => (moving = false)}>Отмена</button>
+          <button class="btn primary" onclick={move}>Перенести</button>
+        </div>
+      </div>
+    </div>
+  {/if}
 
   <Modal
     open={confirmOpen}

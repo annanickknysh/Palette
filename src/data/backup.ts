@@ -26,6 +26,12 @@ const FILES: Record<keyof BackupData, string> = {
 };
 const KEYS = Object.keys(FILES) as Array<keyof BackupData>;
 
+/** Все места в карточке, где лежат фото: главное и дополнительные. */
+const photoSlots = (card: Row): Array<Record<string, unknown>> => [
+  card,
+  ...(Array.isArray(card.extraPhotos) ? (card.extraPhotos as Array<Record<string, unknown>>) : []),
+];
+
 function fromDataUrl(url: string): { type: string; bytes: Uint8Array } {
   const match = /^data:([^;,]+);base64,(.*)$/s.exec(url);
   if (!match) throw new Error("Фото в неожиданном формате");
@@ -57,14 +63,15 @@ export async function buildBackup(
   const cards: Row[] = [];
   for (const card of data.cards) {
     const copy: Row = { ...card };
-    for (const field of PHOTO_FIELDS) {
-      const url = card[field];
+    if (Array.isArray(card.extraPhotos)) copy.extraPhotos = card.extraPhotos.map((p) => ({ ...p }));
+    for (const slot of photoSlots(copy)) for (const field of PHOTO_FIELDS) {
+      const url = slot[field];
       if (typeof url !== "string" || !url) continue;
       const { type, bytes } = fromDataUrl(url);
       const ext = type === "image/jpeg" ? "jpg" : type.split("/")[1]!.replace(/[^a-z0-9]/gi, "");
       const name = `photos/${await hash(bytes)}.${ext}`;
       photos.set(name, bytes);
-      copy[field] = name;
+      slot[field] = name;
     }
     cards.push(copy);
   }
@@ -129,12 +136,12 @@ export async function parseBackup(bytes: Uint8Array): Promise<BackupData> {
   ) as unknown as BackupData;
 
   for (const card of data.cards) {
-    for (const field of PHOTO_FIELDS) {
-      const name = card[field];
+    for (const slot of photoSlots(card)) for (const field of PHOTO_FIELDS) {
+      const name = slot[field];
       if (typeof name !== "string" || !name) continue;
       const file = files.get(name);
       if (!file) throw new Error(`В копии не хватает фото ${name}`);
-      card[field] = toDataUrl(name, file);
+      slot[field] = toDataUrl(name, file);
     }
   }
   return data;

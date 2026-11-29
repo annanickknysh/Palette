@@ -34,8 +34,8 @@ export default defineConfig({
         short_name: "Палитра",
         description: "Замеры цвета, палитры и сочетания",
         lang: "ru",
-        theme_color: "#ededed",
-        background_color: "#ededed",
+        theme_color: "#f3f3f3",
+        background_color: "#f3f3f3",
         display: "standalone",
         start_url: "./",
         icons: [
@@ -44,7 +44,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,svg,png,woff2}"],
+        globPatterns: ["**/*.{js,css,html,svg,png,woff,woff2}"],
       },
     }),
   ],

@@ -81,8 +81,21 @@ export async function saveCard(card: StoredCard): Promise<void> {
   // Двойная страховка: snapshot + JSON-клон, чтобы вложенные объекты тоже стали простыми.
   const plain = JSON.parse(JSON.stringify($state.snapshot(card))) as StoredCard;
   await put("cards", plain);
+  // Перенесли в другую квартиру — убираем из комнат прежней.
+  for (const item of roomItemsElsewhere(plain.id, plain.apartmentId)) {
+    await remove("roomItems", item.id);
+  }
   await markChanged();
   await reload();
+}
+
+/** Где карточка стоит в комнатах других квартир. */
+export function roomItemsElsewhere(cardId: string, apartmentId: string): RoomItem[] {
+  return store.roomItems.filter(
+    (item) =>
+      item.cardId === cardId &&
+      store.rooms.find((room) => room.id === item.roomId)?.apartmentId !== apartmentId,
+  );
 }
 
 export async function deleteCard(id: string): Promise<void> {

@@ -34,6 +34,7 @@ export interface StoredCard {
   note?: string;
   photo?: string; // dataURL, текущая (возможно выровненная)
   photoOriginal?: string; // исходный снимок до выравнивания
+  extraPhotos?: Array<{ photo: string; photoOriginal?: string }>; // остальные фото
   favorite?: boolean;
   createdAt: string;
   updatedAt: string;
