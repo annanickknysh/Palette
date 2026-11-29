@@ -34,8 +34,8 @@ export default defineConfig({
         short_name: "Палитра",
         description: "Замеры цвета, палитры и сочетания",
         lang: "ru",
-        theme_color: "#f7f4ef",
-        background_color: "#f7f4ef",
+        theme_color: "#ededed",
+        background_color: "#ededed",
         display: "standalone",
         start_url: "./",
         icons: [

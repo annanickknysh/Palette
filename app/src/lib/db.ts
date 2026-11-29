@@ -157,3 +157,31 @@ export async function clearAll(): Promise<void> {
     await tx(store, "readwrite", (s) => s.clear());
   }
 }
+
+export type StoreRows = Partial<Record<"apartments" | "rooms" | "cards" | "palette" | "roomItems", unknown[]>>;
+
+const DATA_STORES = ["apartments", "rooms", "cards", "palette", "roomItems"] as const;
+
+/** Пишет несколько разделов одной транзакцией: либо всё, либо ничего. */
+async function write(data: StoreRows, clear: boolean): Promise<void> {
+  const db = await open();
+  await new Promise<void>((resolve, reject) => {
+    const t = db.transaction([...DATA_STORES], "readwrite");
+    t.oncomplete = () => resolve();
+    t.onerror = () => reject(t.error);
+    t.onabort = () => reject(t.error);
+    try {
+      for (const name of DATA_STORES) {
+        const s = t.objectStore(name);
+        if (clear) s.clear();
+        for (const row of data[name] ?? []) s.put(row);
+      }
+    } catch (error) {
+      t.abort();
+      reject(error);
+    }
+  });
+}
+
+export const putAll = (data: StoreRows): Promise<void> => write(data, false);
+export const replaceAll = (data: StoreRows): Promise<void> => write(data, true);

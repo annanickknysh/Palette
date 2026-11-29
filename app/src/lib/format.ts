@@ -50,3 +50,26 @@ export function signed(value: number, digits = 1): string {
   const s = value.toFixed(digits);
   return value > 0 ? `+${s}` : s;
 }
+
+export const LEVEL_LABEL = { ok: "норма", warn: "внимание", risk: "риск" } as const;
+
+/** Доли по умолчанию, пока площади неизвестны. */
+export const ROLE_SHARE: Record<Role, number> = {
+  walls: 55,
+  floor: 20,
+  ceiling: 20,
+  furniture: 15,
+  textile: 7,
+  accent: 3,
+};
+
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString("ru-RU", { day: "numeric", month: "long", year: "numeric" });
+}
+
+export function plural(n: number, one: string, few: string, many: string): string {
+  const tail = n % 100;
+  const last = n % 10;
+  const word = tail > 10 && tail < 15 ? many : last === 1 ? one : last > 1 && last < 5 ? few : many;
+  return `${n} ${word}`;
+}

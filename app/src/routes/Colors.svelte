@@ -1,42 +1,46 @@
 <script lang="ts">
+  import { needsBackup, temperatureOf, type Temperature } from "@palette/core";
   import { cardsOf, go, roomsOf, store } from "../lib/state.svelte";
-
-  const TYPE_LABEL: Record<string, string> = {
-    walls: "Стены",
-    floor: "Пол",
-    ceiling: "Потолок",
-    furniture: "Мебель",
-    textile: "Текстиль",
-    decor: "Декор",
-  };
 
   let q = $state("");
   let roomFilter = $state("");
-  let typeFilter = $state("");
+  let temperature = $state<Temperature | "">("");
+
+  const TEMPERATURES: Array<[Temperature | "", string]> = [
+    ["", "Все"],
+    ["warm", "Тёплые"],
+    ["cool", "Холодные"],
+    ["neutral", "Нейтр."],
+  ];
 
   const rooms = $derived(roomsOf(store.currentApartmentId));
+  const all = $derived(cardsOf(store.currentApartmentId));
 
   const list = $derived(
-    cardsOf(store.currentApartmentId).filter((card) => {
+    all.filter((card) => {
       const text = `${card.title} ${card.measuredWhat}`.toLowerCase();
       if (q && !text.includes(q.toLowerCase())) return false;
       if (roomFilter && card.roomId !== roomFilter) return false;
-      if (typeFilter && card.itemType !== typeFilter) return false;
+      if (temperature && temperatureOf(card.lab) !== temperature) return false;
       return true;
     }),
+  );
+
+  const remind = $derived(
+    needsBackup({ changes: store.backup.changes, since: store.backup.since, now: Date.now() }),
   );
 
   const roomName = (id?: string): string =>
     rooms.find((r) => r.id === id)?.name ?? "Без комнаты";
 </script>
 
-<div class="screen">
+<div class="screen with-action">
   <div class="topbar">
     <h1>Мои цвета</h1>
     {#if store.apartments.length > 1}
       <select
-        style="margin-left:auto;max-width:160px"
         bind:value={store.currentApartmentId}
+        onchange={() => (roomFilter = "")}
         aria-label="Квартира"
       >
         {#each store.apartments as apartment (apartment.id)}
@@ -46,57 +50,50 @@
     {/if}
   </div>
 
-  <div class="field">
-    <input type="search" placeholder="Поиск по названию" bind:value={q} />
-  </div>
-
-  <div class="row" style="margin-bottom:16px">
-    <select bind:value={roomFilter} aria-label="Комната">
-      <option value="">Все комнаты</option>
-      {#each rooms as room (room.id)}
-        <option value={room.id}>{room.name}</option>
-      {/each}
-    </select>
-    <select bind:value={typeFilter} aria-label="Предмет">
-      <option value="">Все предметы</option>
-      {#each Object.entries(TYPE_LABEL) as [key, label] (key)}
-        <option value={key}>{label}</option>
-      {/each}
-    </select>
-  </div>
-
-  {#if list.length === 0}
-    <div class="empty">
-      {#if q || roomFilter || typeFilter}
-        Ничего не нашлось. Попробуйте изменить фильтры.
-      {:else}
-        Пока пусто. Запишите первый замер — три числа с прибора.<br /><br />
-        <button class="primary" style="max-width:260px" onclick={() => go("new")}>Новый замер</button>
-      {/if}
+  {#if remind}
+    <div class="note warn">
+      Пора сохранить резервную копию: данные живут только в этом телефоне.
+      <button class="btn quiet" onclick={() => go("data")}>Перейти к копии</button>
     </div>
+  {/if}
+
+  {#if all.length === 0}
+    <div class="empty">Пока пусто. Запишите первый замер — три числа с прибора.</div>
   {:else}
-    <p class="muted" style="margin:0 0 10px">{list.length} {list.length === 1 ? "цвет" : "цветов"}</p>
-    {#each list as card (card.id)}
-      <button
-        class="card"
-        style="display:block;width:100%;text-align:left;cursor:pointer"
-        onclick={() => go(`card/${card.id}`)}
-      >
-        <div class="swatch-row">
-          <div class="swatch" style={`background:${card.hex}`}></div>
-          <div style="min-width:0">
-            <div style="font-weight:600;font-size:16px">{card.title || "Без названия"}</div>
-            <div class="muted" style="margin-top:2px">
-              {card.measuredWhat || roomName(card.roomId)}
-            </div>
-            <div class="muted" style="margin-top:4px">
-              {card.hex} · LRV {Math.round(card.lrv)} · {TYPE_LABEL[card.itemType] ?? ""}
-            </div>
-          </div>
-        </div>
-      </button>
-    {/each}
+    <input type="search" placeholder="Поиск" aria-label="Поиск по названию" bind:value={q} />
+    {#if rooms.length}
+      <select bind:value={roomFilter} aria-label="Комната">
+        <option value="">Все комнаты</option>
+        {#each rooms as room (room.id)}
+          <option value={room.id}>{room.name}</option>
+        {/each}
+      </select>
+    {/if}
+    <div class="segment" role="group" aria-label="Оттенок">
+      {#each TEMPERATURES as [key, label] (key)}
+        <button aria-pressed={temperature === key} onclick={() => (temperature = key)}>{label}</button>
+      {/each}
+    </div>
+
+    {#if list.length === 0}
+      <div class="empty">Ничего не нашлось. Попробуйте изменить фильтры.</div>
+    {:else}
+      <div class="tiles">
+        {#each list as card (card.id)}
+          <button class="tile" onclick={() => go(`card/${card.id}`)}>
+            <span class="fill" style={`background:${card.hex}`}></span>
+            <span class="body">
+              <strong>{card.title}</strong>
+              <span class="small">{card.measuredWhat || roomName(card.roomId)}</span>
+              <span class="small">{card.hex} · LRV {Math.round(card.lrv)}</span>
+            </span>
+          </button>
+        {/each}
+      </div>
+    {/if}
   {/if}
 </div>
 
-<button class="fab" aria-label="Новый замер" onclick={() => go("new")}>＋</button>
+<div class="actionbar">
+  <button class="btn primary" onclick={() => go("new")}>Новый замер</button>
+</div>

@@ -12,6 +12,8 @@
 | `src/color/deltaE.ts` | CIEDE2000 и словесная оценка различия |
 | `src/color/match.ts` | Ближайший цвет в палитре, ранжирование карточек |
 | `src/rules/compat.ts` | Четыре проверки сочетаемости + нормировка долей |
+| `src/color/correct.ts` | Пипетка: подгонка фото под замер |
+| `src/data/` | Резервная копия (ZIP), объединение, разбор CSV |
 | `src/model/types.ts` | Модель: квартира → комната → карточка → замеры |
 
 ## Приложение
@@ -34,7 +36,7 @@ npm run build && npm run preview  # прод-сборка
 
 ```bash
 npm install
-npm test          # 22 теста, включая эталонные пары Sharma
+npm test          # 33 теста, включая эталонные пары Sharma
 npm run typecheck
 npm run build
 ```
