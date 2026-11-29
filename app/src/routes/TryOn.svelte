@@ -4,7 +4,7 @@
    * Пока не нажали «Сохранить» или «Заменить», ничего не записывается.
    */
   import {
-    PAIR_LABEL, findNearest, guessRole, labToHex, lrvFromLab, suggestColors, tryOn,
+    PAIR_LABEL, findNearest, guessRole, labToHex, lrvFromLab, sameLab, suggestColors, tryOn,
     type ItemType, type Material, type Role, type Suggestion,
   } from "@palette/core";
   import CardPicker from "../components/CardPicker.svelte";
@@ -13,7 +13,7 @@
   import NumberInput from "../components/NumberInput.svelte";
   import RoomScheme from "../components/RoomScheme.svelte";
   import { uid, type StoredCard } from "../lib/db";
-  import { addRoomItems, cardById, cardsOf, deleteRoomItem, draft, go, roomsOf, saveCard, store } from "../lib/state.svelte";
+  import { addRoomItems, cardById, deleteRoomItem, draft, go, roomsOf, saveCard, store } from "../lib/state.svelte";
   import { toast } from "../lib/toast.svelte";
   import { ROLE_LABEL, ROLE_SHARE, signed } from "../lib/format";
 
@@ -23,7 +23,6 @@
   const REPLACED_BY_DEFAULT: Role[] = ["walls", "floor", "ceiling", "textile", "furniture", "wardrobe", "rug"];
 
   const first = cardById(cardId ?? "");
-  const apartmentId = first?.apartmentId ?? store.rooms.find((r) => r.id === fromRoom)?.apartmentId ?? store.currentApartmentId;
   const firstRole: Role = first ? guessRole(first.title, first.itemType) : "pillow";
 
   /** Замена, пришедшая из проверки комнаты: берём один раз. */
@@ -36,7 +35,12 @@
   let b = $state(incoming ? String(incoming.lab.b) : "");
   /** Какой именно элемент меняем, если их несколько с одной ролью. */
   let targetId = $state(incoming?.itemId ?? "");
-  let roomId = $state(fromRoom ?? first?.roomId ?? roomsOf(apartmentId)[0]?.id ?? "");
+  /** Комната по умолчанию: откуда пришли, своя комната карточки, иначе самая заполненная. */
+  const filled = (id?: string): number => store.roomItems.filter((item) => item.roomId === id).length;
+  const fallback =
+    (filled(first?.roomId) ? first?.roomId : undefined) ??
+    [...store.rooms].sort((x, y) => filled(y.id) - filled(x.id))[0]?.id;
+  let roomId = $state(fromRoom ?? fallback ?? "");
   let role = $state<Role>(incoming?.role ?? firstRole);
   let replace = $state(incoming ? true : REPLACED_BY_DEFAULT.includes(firstRole));
   let shown = $state(Boolean(incoming));
@@ -45,8 +49,12 @@
   let confirming = $state(false);
   let busy = $state(false);
 
-  const rooms = $derived(roomsOf(apartmentId));
-  const room = $derived(rooms.find((r) => r.id === roomId));
+  /** Квартиры, где есть комнаты: примерять можно в любой, цвет брать тоже из любой. */
+  const places = $derived(
+    store.apartments.map((apartment) => ({ apartment, rooms: roomsOf(apartment.id) })).filter((p) => p.rooms.length),
+  );
+  const room = $derived(store.rooms.find((r) => r.id === roomId));
+  const apartmentId = $derived(room?.apartmentId ?? store.currentApartmentId);
   const chosen = $derived(cardById(chosenId));
 
   const num = (value: string): number => (value.trim() === "" ? NaN : Number(value.replace(",", ".")));
@@ -74,12 +82,15 @@
   );
   /** Остальное в комнате; сам примеряемый цвет с собой не сравниваем. */
   const remaining = $derived(
-    items.filter((item) => !replaced.includes(item) && !(item.cardId === chosenId && item.role === role)),
+    items.filter((item) => !replaced.includes(item) && !(item.role === role && twin(item.card))),
   );
   const newShare = $derived(
     replaced.length ? Math.min(100, replaced.reduce((sum, item) => sum + item.share, 0)) : ROLE_SHARE[role],
   );
-  const alreadyThere = $derived(!replace && sameRole.some((item) => item.cardId === chosenId));
+  /** Тот же товар: сама карточка или её копия в этой квартире. */
+  const twin = (card: StoredCard): boolean =>
+    Boolean(chosen) && (card.id === chosenId || (card.title === chosen!.title && sameLab(card.lab, chosen!.lab)));
+  const alreadyThere = $derived(!replace && sameRole.some((item) => twin(item.card)));
 
   const nowParts = $derived(items.map((item) => ({ role: item.role, color: item.card.hex, share: item.share })));
   const nextParts = $derived(
@@ -185,9 +196,24 @@
 
   /** Возвращает сохранённую карточку; новую создаём из чисел один раз. */
   async function ensureCard(target?: string): Promise<StoredCard | null> {
-    if (chosen) return chosen;
-    if (!lab) return null;
     const now = new Date().toISOString();
+    if (chosen) {
+      if (!target || chosen.apartmentId === apartmentId) return chosen;
+      // Товар из другой квартиры («Магазин») остаётся там, в комнату кладём копию.
+      const existing = store.cards.find((c) => c.apartmentId === apartmentId && twin(c));
+      if (existing) return existing;
+      const copy: StoredCard = {
+        ...($state.snapshot(chosen) as StoredCard),
+        id: uid(),
+        apartmentId,
+        roomId: target,
+        createdAt: now,
+        updatedAt: now,
+      };
+      await saveCard(copy);
+      return copy;
+    }
+    if (!lab) return null;
     const itemType = ITEM_TYPE[role];
     const card: StoredCard = {
       id: uid(),
@@ -258,7 +284,7 @@
     <h1>{shown && room ? `${ROLE_LABEL[role]} · ${room.name}` : "Примерить"}</h1>
   </div>
 
-  {#if rooms.length === 0}
+  {#if places.length === 0}
     <div class="empty">Сначала создайте комнату и добавьте в неё цвета.</div>
     <button class="btn primary block" onclick={() => go("rooms")}>К комнатам</button>
   {:else if !shown || !lab || !hex || !room}
@@ -266,7 +292,12 @@
       <div class="card">
         <div class="row">
           <span class="swatch" style={`background:${chosen.hex}`}></span>
-          <span><strong>{chosen.title}</strong></span>
+          <span>
+            <strong>{chosen.title}</strong>
+            {#if store.apartments.length > 1}
+              <br /><span class="small">{store.apartments.find((x) => x.id === chosen.apartmentId)?.name}</span>
+            {/if}
+          </span>
           <button class="btn quiet end" onclick={() => (chosenId = "")}>Другой</button>
         </div>
       </div>
@@ -277,7 +308,7 @@
         <NumberInput id="tryb" label="b" bind:value={b} allowSign />
       </div>
       <div class="hero short" style={hex ? `background:${hex}` : ""}>{hex ? "" : "Введите L, a, b"}</div>
-      {#if cardsOf(apartmentId).length}
+      {#if store.cards.length}
         <button class="btn quiet block" onclick={() => (picking = true)}>Взять из сохранённых цветов</button>
       {/if}
     {/if}
@@ -285,8 +316,12 @@
     <div class="field">
       <label for="try-room">Куда примеряем</label>
       <select id="try-room" bind:value={roomId}>
-        {#each rooms as item (item.id)}
-          <option value={item.id}>{item.name}</option>
+        {#each places as place (place.apartment.id)}
+          <optgroup label={place.apartment.name}>
+            {#each place.rooms as item (item.id)}
+              <option value={item.id}>{item.name}</option>
+            {/each}
+          </optgroup>
         {/each}
       </select>
     </div>
@@ -430,7 +465,9 @@
 
 {#if picking}
   <CardPicker
-    cards={cardsOf(apartmentId)}
+    cards={store.cards}
+    groups={store.apartments}
+    startGroup={store.currentApartmentId}
     {roomId}
     roomName={room?.name ?? ""}
     used={[]}
