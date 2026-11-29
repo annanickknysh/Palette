@@ -15,13 +15,21 @@
     preselected?: string;
     /** Выбрать один цвет: нажатие сразу выбирает. */
     single?: boolean;
+    /** Квартиры: тогда вместо «эта комната / все» фильтр по квартирам. */
+    groups?: Array<{ id: string; name: string }>;
+    startGroup?: string;
     onadd: (cardIds: string[]) => void;
     onclose: () => void;
   }
 
-  let { cards, roomId, roomName, used, preselected, single = false, onadd, onclose }: Props = $props();
+  let { cards, roomId, roomName, used, preselected, single = false, groups = [], startGroup, onadd, onclose }: Props = $props();
 
-  const own = $derived(cards.filter((c) => c.roomId === roomId));
+  /** Только квартиры, где есть цвета. */
+  const filled = $derived(groups.filter((g) => cards.some((c) => c.apartmentId === g.id)));
+  let group = $state(cards.some((c) => c.apartmentId === startGroup) ? startGroup! : "");
+  const own = $derived(groups.length ? [] : cards.filter((c) => c.roomId === roomId));
+  const pool = $derived(groups.length ? cards.filter((c) => !group || c.apartmentId === group) : cards);
+  const groupName = (id: string): string => groups.find((g) => g.id === id)?.name ?? "";
   const first = cards.find((c) => c.id === preselected);
   const startsInRoom = first ? first.roomId === roomId : cards.some((c) => c.roomId === roomId);
 
@@ -31,7 +39,7 @@
 
   const shown = $derived.by(() => {
     const text = query.trim().toLowerCase();
-    return (scope === "room" ? own : cards)
+    return (scope === "room" && !groups.length ? own : pool)
       .filter((c) => !text || `${c.title} ${c.measuredWhat}`.toLowerCase().includes(text))
       .toSorted((a, b) => Number(b.roomId === roomId) - Number(a.roomId === roomId) || a.title.localeCompare(b.title, "ru"));
   });
@@ -61,6 +69,15 @@
       </div>
     {/if}
 
+    {#if filled.length > 1}
+      <div class="chips" role="group" aria-label="Откуда взять цвет">
+        {#each filled as item (item.id)}
+          <button aria-pressed={group === item.id} onclick={() => (group = item.id)}>{item.name}</button>
+        {/each}
+        <button aria-pressed={group === ""} onclick={() => (group = "")}>Все</button>
+      </div>
+    {/if}
+
     <input type="search" bind:value={query} placeholder="Поиск по названию" aria-label="Поиск по названию" />
 
     <div class="picker-list">
@@ -70,6 +87,7 @@
             {#if selected.includes(card.id)}<span class="mark" aria-hidden="true">✓</span>{/if}
           </span>
           <span class="name">{card.title}</span>
+          {#if filled.length > 1 && !group}<span class="small">{groupName(card.apartmentId)}</span>{/if}
           {#if used.includes(card.id)}<span class="small">уже в комнате</span>{/if}
         </button>
       {:else}
