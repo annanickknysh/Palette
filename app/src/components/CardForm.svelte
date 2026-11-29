@@ -13,7 +13,8 @@
   } from "@palette/core";
   import Icon from "./Icon.svelte";
   import type { Finish, ItemType, Material } from "@palette/core";
-  import NumberInput from "./NumberInput.svelte";
+  import ColorInput from "./ColorInput.svelte";
+  import type { Origin } from "../lib/origin";
   import { addRoom, go, roomItemsElsewhere, roomsOf, saveCard, store } from "../lib/state.svelte";
   import { uid, type StoredCard } from "../lib/db";
   import { toast } from "../lib/toast.svelte";
@@ -35,6 +36,10 @@
   let L = $state(card ? String(card.lab.L) : "");
   let a = $state(card ? String(card.lab.a) : "");
   let b = $state(card ? String(card.lab.b) : "");
+  let origin = $state<Origin | null>(
+    card?.origin ? { text: card.origin, key: `${card.lab.L}|${card.lab.a}|${card.lab.b}` } : null,
+  );
+  const typed = $derived(origin && origin.key === `${L}|${a}|${b}` ? origin.text : undefined);
   let title = $state(base?.title ?? "");
   let measuredWhat = $state(base?.measuredWhat ?? "");
   let itemType = $state<ItemType>(base?.itemType ?? "walls");
@@ -44,9 +49,9 @@
   let newRoom = $state("");
   // raw: список заменяется целиком, реактивная обёртка не нужна.
   let photos = $state.raw<Photo[]>(card ? getPhotos(card) : []);
-  let illuminant = $state(base?.illuminant ?? "D65");
-  let observer = $state<2 | 10 | "unknown">(base?.observer ?? 10);
-  let device = $state(base ? (base.device ?? "") : "ColorMeter Pro");
+  let illuminant = $state((base?.origin ? undefined : base?.illuminant) ?? "D65");
+  let observer = $state<2 | 10 | "unknown">((base?.origin ? undefined : base?.observer) ?? 10);
+  let device = $state(base && !base.origin ? (base.device ?? "") : "ColorMeter Pro");
   let saving = $state(false);
 
   const NEW_ROOM = "__new__";
@@ -111,9 +116,11 @@
         lab,
         hex: labToHex(lab),
         lrv: lrvFromLab(lab),
-        illuminant,
-        observer,
-        device: device.trim() || undefined,
+        // Не замер: прибор и условия не приписываем. HEX по определению D65/2°.
+        illuminant: typed ? (typed.startsWith("по HEX") ? "D65" : "unknown") : illuminant,
+        observer: typed ? (typed.startsWith("по HEX") ? 2 : "unknown") : observer,
+        device: typed ? undefined : device.trim() || undefined,
+        origin: typed,
         note: card?.note,
         // Спектр и происхождение верны, только пока числа не меняли.
         ...(card && sameLab(card.lab, lab) ? { source: card.source, spectrum: card.spectrum && $state.snapshot(card.spectrum) } : {}),
@@ -133,14 +140,10 @@
   }
 </script>
 
-<div class="cols3">
-  <NumberInput id="lab-L" label="L" bind:value={L} />
-  <NumberInput id="lab-a" label="a" bind:value={a} allowSign />
-  <NumberInput id="lab-b" label="b" bind:value={b} allowSign />
-</div>
+<ColorInput prefix="lab" bind:L bind:a bind:b bind:origin />
 
 <div class="hero short" style={hex ? `background:${hex}` : ""}>
-  {#if !hex}Введите L, a, b{/if}
+  {#if !hex}Здесь появится цвет{/if}
 </div>
 
 {#if hex && lch}
@@ -264,6 +267,7 @@
   </div>
 </div>
 
+{#if !typed}
 <details>
   <summary>Условия измерения: {illuminant === "unknown" ? "?" : illuminant} / {observer === "unknown" ? "?" : `${observer}°`}</summary>
   <div class="stack">
@@ -291,6 +295,7 @@
     </div>
   </div>
 </details>
+{/if}
 
 <button class="btn primary block" disabled={!valid || saving} onclick={save}>
   {card ? "Сохранить изменения" : "Сохранить карточку"}

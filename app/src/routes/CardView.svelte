@@ -127,15 +127,22 @@
       <dl class="values">
         <div><dt>HEX</dt><dd>{card.hex}</dd></div>
         <div><dt>LRV (расчётный)</dt><dd>{Math.round(card.lrv)}</dd></div>
-        <div class="wide"><dt>Lab с прибора</dt><dd>{card.lab.L.toFixed(1)} / {signed(card.lab.a)} / {signed(card.lab.b)}</dd></div>
+        <div class="wide"><dt>{card.origin ? "Lab (расчётный)" : "Lab с прибора"}</dt><dd>{card.lab.L.toFixed(1)} / {signed(card.lab.a)} / {signed(card.lab.b)}</dd></div>
         <div class="wide"><dt>LCh</dt><dd>{lch.L.toFixed(1)} / {lch.C.toFixed(1)} / {Math.round(lch.h)}°</dd></div>
       </dl>
-      <p class="small">
-        Замер: {card.illuminant === "unknown" ? "освещение неизвестно" : card.illuminant},
-        {card.observer === "unknown" ? "наблюдатель неизвестен" : `${card.observer}°`},
-        {card.device || "прибор неизвестен"}, {card.source === "device-import" ? "загружен из файла " : ""}{formatDate(card.createdAt)}.
-        HEX, LCh и LRV посчитаны как для D65/2°.
-      </p>
+      {#if card.origin}
+        <p class="small">
+          Не измерено: цвет взят {card.origin.replace(/^подобран приложением$/, "из подбора приложения")}, {formatDate(card.createdAt)}.
+          Настоящий образец может отличаться.
+        </p>
+      {:else}
+        <p class="small">
+          Замер: {card.illuminant === "unknown" ? "освещение неизвестно" : card.illuminant},
+          {card.observer === "unknown" ? "наблюдатель неизвестен" : `${card.observer}°`},
+          {card.device || "прибор неизвестен"}, {card.source === "device-import" ? "загружен из файла " : ""}{formatDate(card.createdAt)}.
+          HEX, LCh и LRV посчитаны как для D65/2°.
+        </p>
+      {/if}
       {#if !inGamut(card.lab)}
         <p class="note warn">Экран не может показать этот цвет точно — плашка приблизительная.</p>
       {/if}

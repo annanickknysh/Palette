@@ -10,7 +10,8 @@
   import CardPicker from "../components/CardPicker.svelte";
   import Icon from "../components/Icon.svelte";
   import Modal from "../components/Modal.svelte";
-  import NumberInput from "../components/NumberInput.svelte";
+  import ColorInput from "../components/ColorInput.svelte";
+  import type { Origin } from "../lib/origin";
   import RoomScheme from "../components/RoomScheme.svelte";
   import { uid, type StoredCard } from "../lib/db";
   import { addRoomItems, cardById, deleteRoomItem, draft, go, roomsOf, saveCard, store } from "../lib/state.svelte";
@@ -45,6 +46,8 @@
   let replace = $state(incoming ? true : REPLACED_BY_DEFAULT.includes(firstRole));
   let shown = $state(Boolean(incoming));
   let title = $state("");
+  let origin = $state<Origin | null>(null);
+  const typed = $derived(!chosenId && origin && origin.key === `${L}|${a}|${b}` ? origin.text : undefined);
   let picking = $state(false);
   let confirming = $state(false);
   let busy = $state(false);
@@ -227,9 +230,10 @@
       lab: { ...manual },
       hex: labToHex(manual),
       lrv: lrvFromLab(manual),
-      illuminant: "D65",
-      observer: suggested ? "unknown" : 10,
-      device: suggested ? undefined : "ColorMeter Pro",
+      illuminant: typed && !typed.startsWith("по HEX") ? "unknown" : "D65",
+      observer: typed?.startsWith("по HEX") ? 2 : suggested || typed ? "unknown" : 10,
+      device: suggested || typed ? undefined : "ColorMeter Pro",
+      origin: suggested ? "подобран приложением" : typed,
       createdAt: now,
       updatedAt: now,
     };
@@ -302,12 +306,8 @@
         </div>
       </div>
     {:else}
-      <div class="cols3">
-        <NumberInput id="tryL" label="L" bind:value={L} />
-        <NumberInput id="trya" label="a" bind:value={a} allowSign />
-        <NumberInput id="tryb" label="b" bind:value={b} allowSign />
-      </div>
-      <div class="hero short" style={hex ? `background:${hex}` : ""}>{hex ? "" : "Введите L, a, b"}</div>
+      <ColorInput prefix="try" bind:L bind:a bind:b bind:origin />
+      <div class="hero short" style={hex ? `background:${hex}` : ""}>{hex ? "" : "Здесь появится цвет"}</div>
       {#if store.cards.length}
         <button class="btn quiet block" onclick={() => (picking = true)}>Взять из сохранённых цветов</button>
       {/if}

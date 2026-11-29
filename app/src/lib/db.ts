@@ -34,6 +34,8 @@ export interface StoredCard {
   source?: "manual" | "device-import";
   spectrum?: Spectrum;
   note?: string;
+  /** Цвет не измерен: «по HEX …», «по коду …», «подобран приложением». */
+  origin?: string;
   photo?: string; // dataURL, текущая (возможно выровненная)
   photoOriginal?: string; // исходный снимок до выравнивания
   extraPhotos?: Array<{ photo: string; photoOriginal?: string }>; // остальные фото
