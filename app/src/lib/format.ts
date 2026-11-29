@@ -28,9 +28,17 @@ export const ROLE_LABEL: Record<Role, string> = {
   walls: "Стены",
   floor: "Пол",
   ceiling: "Потолок",
-  furniture: "Мебель",
-  textile: "Текстиль",
-  accent: "Акцент",
+  textile: "Шторы",
+  furniture: "Диван / стулья",
+  pillow: "Подушка",
+  throw: "Плед",
+  rug: "Ковёр",
+  picture: "Картина",
+  wardrobe: "Шкаф",
+  lamp: "Торшер",
+  shelf: "Полка",
+  vase: "Ваза",
+  accent: "Другой акцент",
 };
 
 export const SYSTEM_LABEL: Record<string, string> = {
@@ -59,8 +67,16 @@ export const ROLE_SHARE: Record<Role, number> = {
   walls: 55,
   floor: 20,
   ceiling: 20,
-  furniture: 15,
   textile: 7,
+  furniture: 15,
+  pillow: 2,
+  throw: 3,
+  rug: 6,
+  picture: 3,
+  wardrobe: 10,
+  lamp: 2,
+  shelf: 2,
+  vase: 1,
   accent: 3,
 };
 

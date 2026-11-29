@@ -248,7 +248,7 @@ code { overflow-wrap: anywhere; }
 .scheme svg { display: block; width: 100%; height: auto; border-radius: var(--radius); background: var(--surface); }
 .scheme .edge { fill: none; stroke: rgba(0, 0, 0, 0.16); stroke-width: 1; }
 .scheme .window { fill: #fff; stroke: rgba(0, 0, 0, 0.25); stroke-width: 1; }
-.scheme .empty-part { fill: #fafafa; stroke: #a8a8a8; stroke-width: 1; stroke-dasharray: 4 4; }
+.scheme .empty-part { fill: rgba(0, 0, 0, 0.02); stroke: #a8a8a8; stroke-width: 1; stroke-dasharray: 4 4; }
 .scheme .empty-part.solid { fill: #ececec; }
 
 /* Доли: ползунок открывается по нажатию и не мешает листать */
@@ -268,3 +268,22 @@ input[type="range"] { touch-action: pan-y; }
 .mark { position: absolute; top: 6px; right: 6px; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 14px; border: 1px solid #fff; }
 .choice .name { font-size: 13px; line-height: 1.35; overflow-wrap: anywhere; }
 .picker .cols2 .btn { padding: 8px 6px; white-space: nowrap; }
+
+/* Примерка */
+.actionbar { gap: 10px; }
+.actionbar > .btn:not(.primary) { background: var(--surface); }
+.chips { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.chips button { min-height: 44px; min-width: 0; padding: 4px 6px; border: 1px solid var(--control-line); border-radius: 22px; background: var(--surface); font-size: 14px; line-height: 1.2; }
+.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.compare { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.compare p { margin-top: 4px; text-align: center; font-size: 13px; }
+.compare .scheme svg { border-radius: var(--radius-s); }
+.verdict { gap: 6px; }
+.verdict h2 { font-size: 20px; }
+.kind-clash, .kind-merge { color: var(--warn); }
+.kind-tone { color: var(--ok); }
+.pair { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; align-items: center; }
+.pair > span { min-width: 0; overflow-wrap: anywhere; }
+.duo { display: flex; height: 44px; border-radius: var(--radius-s); overflow: hidden; border: 1px solid rgba(0, 0, 0, 0.12); }
+.duo i { flex: 1; }
+.actionbar > .btn { padding: 0 18px; white-space: nowrap; }

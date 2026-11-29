@@ -147,4 +147,5 @@
 
 <div class="actionbar">
   <button class="btn primary" onclick={() => go("new")}><Icon name="plus" size={18} />Новый замер</button>
+  <button class="btn" onclick={() => go("try")}>Примерить</button>
 </div>

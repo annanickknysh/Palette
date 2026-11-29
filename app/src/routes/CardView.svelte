@@ -25,7 +25,6 @@
   const room = $derived(rooms.find((r) => r.id === card?.roomId));
   const lch = $derived(card ? labToLch(card.lab) : null);
   let confirmOpen = $state(false);
-  let targetRoom = $state(cardById(id)?.roomId ?? "");
 
   const photos = $derived(card ? getPhotos(card) : []);
   const apartment = $derived(store.apartments.find((a) => a.id === card?.apartmentId));
@@ -45,7 +44,6 @@
   async function move(): Promise<void> {
     if (!card) return;
     moving = false;
-    targetRoom = toRoom;
     await saveCard({ ...card, apartmentId: toApartment, roomId: toRoom || undefined, updatedAt: new Date().toISOString() });
     store.currentApartmentId = toApartment;
     toast("Карточка перенесена");
@@ -198,24 +196,8 @@
       </label>
     </div>
 
-    <div class="card">
-      <h2>Примерить в комнате</h2>
-      {#if rooms.length}
-        <div class="inline">
-          <select bind:value={targetRoom} aria-label="Комната">
-            <option value="">Выберите комнату</option>
-            {#each rooms as item (item.id)}
-              <option value={item.id}>{item.name}</option>
-            {/each}
-          </select>
-          <button class="btn" disabled={!targetRoom} onclick={() => go(`room/${targetRoom}/${card.id}`)}>Открыть</button>
-        </div>
-      {:else}
-        <button class="btn block" onclick={() => go("rooms")}>Создать комнату</button>
-      {/if}
-    </div>
-
-    <button class="btn primary block" onclick={() => go(`new/${card.id}`)}>Ещё замер этого предмета</button>
+    <button class="btn primary block" onclick={() => go(`try/${card.id}`)}>Примерить в комнате</button>
+    <button class="btn block" onclick={() => go(`new/${card.id}`)}>Ещё замер этого предмета</button>
     <button class="btn danger block" onclick={() => (confirmOpen = true)}>Удалить карточку</button>
   </div>
 

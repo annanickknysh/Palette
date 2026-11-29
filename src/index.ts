@@ -3,6 +3,8 @@ export * from "./color/lab.js";
 export * from "./color/deltaE.js";
 export * from "./color/match.js";
 export * from "./rules/compat.js";
+export * from "./rules/pair.js";
+export * from "./rules/roles.js";
 export * from "./color/correct.js";
 export * from "./data/zip.js";
 export * from "./data/csv.js";

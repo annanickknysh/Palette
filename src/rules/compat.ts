@@ -56,8 +56,16 @@ const roleName: Record<Role, string> = {
   floor: "пол",
   ceiling: "потолок",
   furniture: "мебель",
-  textile: "текстиль",
+  textile: "шторы",
   accent: "акцент",
+  pillow: "подушка",
+  throw: "плед",
+  rug: "ковёр",
+  picture: "картина",
+  wardrobe: "шкаф",
+  lamp: "торшер",
+  shelf: "полка",
+  vase: "ваза",
 };
 
 function checkLightness(

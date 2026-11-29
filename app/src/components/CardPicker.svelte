@@ -13,11 +13,13 @@
     /** Карточки, которые уже стоят в комнате: помечаем, но выбрать можно (стены и потолок одним цветом). */
     used: string[];
     preselected?: string;
+    /** Выбрать один цвет: нажатие сразу выбирает. */
+    single?: boolean;
     onadd: (cardIds: string[]) => void;
     onclose: () => void;
   }
 
-  let { cards, roomId, roomName, used, preselected, onadd, onclose }: Props = $props();
+  let { cards, roomId, roomName, used, preselected, single = false, onadd, onclose }: Props = $props();
 
   const own = $derived(cards.filter((c) => c.roomId === roomId));
   const first = cards.find((c) => c.id === preselected);
@@ -35,6 +37,7 @@
   });
 
   function toggle(id: string): void {
+    if (single) return onadd([id]);
     selected = selected.includes(id) ? selected.filter((x) => x !== id) : [...selected, id];
   }
 </script>
@@ -49,7 +52,7 @@
     onclick={(event) => event.stopPropagation()}
     onkeydown={(event) => event.key === "Escape" && onclose()}
   >
-    <h2>Цвета для комнаты «{roomName}»</h2>
+    <h2>{single ? "Какой цвет примерить" : `Цвета для комнаты «${roomName}»`}</h2>
 
     {#if own.length && own.length < cards.length}
       <div class="segment" role="group" aria-label="Какие цвета показать">
@@ -74,11 +77,15 @@
       {/each}
     </div>
 
-    <div class="cols2">
+    {#if single}
       <button class="btn" onclick={onclose}>Отмена</button>
-      <button class="btn primary" disabled={selected.length === 0} onclick={() => onadd(selected)}>
-        Добавить{selected.length ? ` · ${selected.length}` : ""}
-      </button>
-    </div>
+    {:else}
+      <div class="cols2">
+        <button class="btn" onclick={onclose}>Отмена</button>
+        <button class="btn primary" disabled={selected.length === 0} onclick={() => onadd(selected)}>
+          Добавить{selected.length ? ` · ${selected.length}` : ""}
+        </button>
+      </div>
+    {/if}
   </div>
 </div>
